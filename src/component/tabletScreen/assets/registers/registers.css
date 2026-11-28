@@ -1030,10 +1030,12 @@
 }
 
 .register-touch-line:hover .register-touch-delete,
+.register-saved-row:hover .register-touch-delete,
 .register-touch-close { color: var(--color-jx-tinta3); }
 
 .register-touch-delete:hover,
-.register-touch-line:hover .register-touch-delete:hover { background: var(--color-jx-critico-suave); color: var(--color-jx-critico-texto); }
+.register-touch-line:hover .register-touch-delete:hover,
+.register-saved-row:hover .register-touch-delete:hover { background: var(--color-jx-critico-suave); color: var(--color-jx-critico-texto); }
 
 .register-touch-close:hover { background: var(--color-jx-hundido); color: var(--color-jx-tinta); }
 

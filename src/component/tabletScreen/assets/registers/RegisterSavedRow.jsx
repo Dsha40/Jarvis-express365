@@ -29,6 +29,9 @@ import RegisterSavedChanges from './RegisterSavedChanges.jsx';
  *  que despliegan sus cápsulas. Cada cambio sale por 'onEdit' con el _id de lo que cambia. «Hora» no se
  *  corrige: es cuándo se guardó, y la pone el servidor.
  *
+ *  SE BORRA con la papelera del final, que solo sale si llega 'onDelete': en las que guardó quien usa la app.
+ *  Preguntar antes es cosa de la sesión (deleteSaved), que es quien borra.
+ *
  *  UN PEDIDO PARA LLEVAR (isTakeOut: su mesa es un '#ticket') no es una rotación: solo trae su proceso.
  *  Sus horas de mesa, sus dos tiempos y sus toques van tachados, como en la pestaña Mesas; los toques
  *  solo enseñan su cápsula si ya tenía alguno, para poder verlos y quitarlos. La mesa sí se corrige:
@@ -45,10 +48,10 @@ import RegisterSavedChanges from './RegisterSavedChanges.jsx';
 
 // SAVED_GRID = «la rejilla de una rotación guardada»: la misma para la cabecera y cada fila. Las fijas
 // son las justas para su contenido, para que a Creador y Edición les quede sitio aunque el tablero sea
-// estrecho (con el panel de la inferencia abierto).
+// estrecho (con el panel de la inferencia abierto). La última, sin título, es la de la papelera.
 export const SAVED_GRID = {
     display: 'grid',
-    gridTemplateColumns: '56px 48px 84px 84px 84px 84px 88px 100px 100px 92px minmax(0, 1fr) minmax(0, 1fr)',
+    gridTemplateColumns: '56px 48px 84px 84px 84px 84px 88px 100px 100px 92px minmax(0, 1fr) minmax(0, 1fr) 34px',
     gridAutoRows: 'minmax(42px, auto)',
 };
 
@@ -86,10 +89,12 @@ const abandonedText = (abandoned) => {
  *  @param {function} onEdit          corrige un dato: (data, id) — ver editSaved en Registers
  *  @param {function} onAddTouch      apunta un toque: (id de la rotación, gerente) — ver addSavedTouch en Registers
  *  @param {function} onDeleteTouch   quita un toque: (id del toque) — ver deleteSavedTouch en Registers
+ *  @param {function} onDelete        opcional. Borra la rotación: (rotación) — ver deleteSaved en useSavedRotations.
+ *                                    Sin él no sale la papelera: no la guardó quien usa la app.
  *  @param {Array}    managers        los botones de los gerentes del local, para la placa de cada toque
  *  @param {Array}    dishOptions     las opciones del tipo de plato de sus procesos (dishTypes.js)
  */
-export default function RegisterSavedRow({ rotation, attentionLimit, cleaningLimit, onEdit, onAddTouch, onDeleteTouch, managers, dishOptions }) {
+export default function RegisterSavedRow({ rotation, attentionLimit, cleaningLimit, onEdit, onAddTouch, onDeleteTouch, onDelete, managers, dishOptions }) {
 
     // open = «qué lista está desplegada»: 'procesos', 'toques', 'cambios' o ninguna ('')
     const [open, setOpen] = useState('');
@@ -259,6 +264,29 @@ export default function RegisterSavedRow({ rotation, attentionLimit, cleaningLim
                             </button>
                         )
                         : <span title='Nadie la ha corregido'>-</span>
+                }
+            </div>
+
+            {/*  La papelera: solo en las que guardó quien usa la app (onDelete). Apagada hasta pasar por la fila.  */}
+            <div className='register-saved-cell register-saved-cell--cycle'>
+                {
+                    onDelete && (
+                        <button
+                            type='button'
+                            className='register-touch-delete'
+                            onClick={() => onDelete(rotation)}
+                            aria-label={`Borrar la rotación de la mesa ${rotation.tableNumber}`}
+                            title='Borrar esta rotación: solo la puede borrar quien la guardó'
+                        >
+                            <svg width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='2.2' strokeLinecap='round' strokeLinejoin='round' aria-hidden='true'>
+                                <path d='M3 6h18' />
+                                <path d='M8 6V4h8v2' />
+                                <path d='M6 6l1 14h10l1-14' />
+                                <path d='M10 11v5' />
+                                <path d='M14 11v5' />
+                            </svg>
+                        </button>
+                    )
                 }
             </div>
 

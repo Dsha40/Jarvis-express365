@@ -105,6 +105,26 @@ export const deleteRotationTouch = (id) => {
 
 
 
+// deleteRotation = «borrar una rotación guardada» (DELETE /rotation/id=<id>)
+// Solo la borra quien la guardó, y no si Client365 ya la verificó o si sigue abierta en Mesas: la API responde
+// 403 o 409 con el porqué, y ese es el mensaje del error. Una que ya no existe no es un error: resuelve con
+// { removed: false }. Como la API contesta 200 en ese caso, un 404 solo puede ser que la ruta no exista todavía.
+// Resuelve con { removed, _id }. Rechaza con el error de rotationError.
+// Recibe: id, el _id de la ROTACIÓN.
+export const deleteRotation = (id) => {
+    return new Promise((resolve, reject) => {
+        sessionAxios.delete(`${IP}/rotation/id=${id}`)
+            .then(response => resolve(response.data))
+            .catch(error => {
+                const failure = rotationError(error, 'No se pudo borrar la rotación', error?.response?.data?.message || 'Esta rotación ya no se puede borrar');
+                if (failure.status === 404) failure.message = 'El servidor todavía no deja borrar rotaciones: falta actualizar la API';
+                reject(failure);
+            });
+    });
+};
+
+
+
 //  ── MESAS EN VIVO (libs/tickets/rotationSync.js, hook/useRotationSync.jsx) ──────────────────
 //  Las tres van por instanceAxios y no por sessionAxios: las lanza la cola en segundo plano, y una sesión vencida no
 //  debe abrir el formulario de volver a entrar por su cuenta. Lo que no sube se queda en la cola y se reintenta.

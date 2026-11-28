@@ -197,6 +197,9 @@ export default function RegisterSavedNew({ defaultShift, attentionLimit, cleanin
                 <button type='submit' className='register-new-save' disabled={saving}>{saving ? 'Guardando…' : 'Guardar'}</button>
             </div>
 
+            {/*  La columna de la papelera de las guardadas: aquí, vacía  */}
+            <div className='register-saved-cell register-saved-cell--cycle' aria-hidden='true' />
+
             {/*  Por qué no se guardó, debajo y a lo ancho de la fila  */}
             {
                 notice && (

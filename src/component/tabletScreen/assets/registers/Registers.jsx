@@ -50,7 +50,7 @@ import useTableView from '../../hook/useTableView.jsx';
 export default function Registers({ session, establishment = session.establishment }) {
 
     const { reading, tracking, store, savedRotations, linkedNovelties, attention, cleaning, attentionOrigin, cleaningOrigin, clearRegister, reportDelay, shift, shiftLocked, toggleShift, dishTypes } = session;
-    const { saved, loadSaved, editNotice, editSaved, addSavedTouch, deleteSavedTouch, addRecovered, exportSaved } = savedRotations;
+    const { saved, loadSaved, editNotice, editSaved, addSavedTouch, deleteSavedTouch, deleteSaved, canDeleteSaved, addRecovered, exportSaved } = savedRotations;
 
     // managers = «los botones de los gerentes del local» (managers.js). Se arman una vez por local: un
     // array nuevo en cada pintado repintaría la tabla entera.
@@ -126,6 +126,8 @@ export default function Registers({ session, establishment = session.establishme
                     onEdit={editSaved}
                     onAddTouch={addSavedTouch}
                     onDeleteTouch={deleteSavedTouch}
+                    onDelete={deleteSaved}
+                    canDelete={canDeleteSaved}
                     editNotice={editNotice}
                     managers={managers}
                     onExport={exportWithManagers}

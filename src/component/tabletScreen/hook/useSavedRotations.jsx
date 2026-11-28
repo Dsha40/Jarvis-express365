@@ -1,6 +1,7 @@
-import { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ReactReduxContext } from 'react-redux';
-import { getRotationsByEstablishment, saveRotation, updateRotation, addRotationTouch, deleteRotationTouch } from '../../../libs/fetch_data/rotationFetching.js';
+import { getRotationsByEstablishment, saveRotation, updateRotation, addRotationTouch, deleteRotationTouch, deleteRotation } from '../../../libs/fetch_data/rotationFetching.js';
+import { isTakeOut } from '../../../libs/tickets/tableRecords.js';
 import { localOperationalDay, localClock } from '../../../libs/date_time/operationalDay.js';
 import { recoveredRotation } from '../../../libs/tickets/recoveredRotation.js';
 import { exportCustomerServiceWorkbook } from '../../../libs/export/customerServiceWorkbook.js';
@@ -29,6 +30,8 @@ import { randomTouchFinish } from '../../../libs/date_time/touchFinish.js';
  *      2. CORREGIRLA     editSaved, addSavedTouch, deleteSavedTouch: primero en pantalla, luego en la API.
  *                        Lo que se AÑADE aquí —una rotación entera (addRecovered) o un toque— se anotó
  *                        después de que pasara, y va a la API con recovered: true.
+ *                        BORRARLA (deleteSaved), preguntando antes: solo quien la guardó (canDeleteSaved,
+ *                        con el usuario de la sesión: userId). La API lo vuelve a comprobar.
  *      3. EXPORTARLA     exportSaved: el Excel de atención al cliente (libs/export).
  *      4. LA PREGUNTA    acceptNewOrder, que se le da al registro (store.setOrderGuard) y que este llama
  *                        con cada pedido NUEVO de la IA: si su ticket ya está en la lista (findSavedTicket,
@@ -49,12 +52,16 @@ import { randomTouchFinish } from '../../../libs/date_time/touchFinish.js';
  *            attention, cleaning sus dos límites, para el Excel
  *            store }             el registro (useRegisterStore): setOrderGuard y reapplyOrders
  *  Devuelve: { saved, loadSaved, rememberSaved, editNotice, editSaved, addSavedTouch, deleteSavedTouch,
- *              addRecovered, exportSaved, findTicket }
+ *              deleteSaved, canDeleteSaved, addRecovered, exportSaved, findTicket }
  */
 
 
 // LIVE_METHODS = «lo que avisa la API en vivo»: una rotación guardada ('post') o corregida ('put')
 const LIVE_METHODS = ['post', 'put'];
+
+// REMOVED_METHOD = «el aviso en vivo de una rotación borrada»: '<local>-delete', con solo su _id (en la API,
+// REMOVED_METHOD de rotation.lib.js)
+const REMOVED_METHOD = 'delete';
 
 // DAY_CHECK_MS = «cada cuánto se mira si empezó otro día operativo», en milisegundos
 const DAY_CHECK_MS = 60000;
@@ -110,6 +117,29 @@ function keepSaved(saved, rotation) {
     const kept = typeof rotation.createdBy === 'object' ? rotation : { ...rotation, createdBy: null };
     return { ...saved, documents: [...saved.documents, kept].sort(byStart) };
 }
+
+
+// dropSaved = «quitar de la lista una rotación borrada», por su _id. Si no está, la lista no cambia: quien la
+// borra la quita al momento y luego recibe también su propio aviso.
+function dropSaved(saved, id) {
+    if (!id || !saved.documents.some(item => item._id === id)) return saved;
+    return { ...saved, documents: saved.documents.filter(item => item._id !== id) };
+}
+
+
+// storedUserId = «quién entró, según la copia del login en sessionStorage» ('session'): para la flotante, que no
+// monta Redux. null si no hay o no se puede leer.
+function storedUserId() {
+    try {
+        return JSON.parse(window.sessionStorage.getItem('session'))?._id ?? null;
+    }
+    catch {
+        return null;
+    }
+}
+
+// authorIdOf = «el _id de quien guardó la rotación»: 'createdBy' llega poblado (GET, socket) o como _id (POST)
+const authorIdOf = (rotation) => rotation?.createdBy?._id ?? rotation?.createdBy ?? null;
 
 
 
@@ -168,10 +198,17 @@ function useSavedRotations({ establishmentName, attention, cleaning, store }) {
     useEffect(() => {
         if (!establishmentName) return undefined;
 
-        const listeners = LIVE_METHODS.map(method => ({
-            event: liveEvent(method, establishmentName),
-            listener: (rotation) => setSaved(current => putSaved(current, rotation, method)),
-        }));
+        //  Y la que se borra ('<local>-delete', solo con su _id) sale de la lista (dropSaved)
+        const listeners = [
+            ...LIVE_METHODS.map(method => ({
+                event: liveEvent(method, establishmentName),
+                listener: (rotation) => setSaved(current => putSaved(current, rotation, method)),
+            })),
+            {
+                event: liveEvent(REMOVED_METHOD, establishmentName),
+                listener: (removed) => setSaved(current => dropSaved(current, removed?._id)),
+            },
+        ];
 
         listeners.forEach(({ event, listener }) => socketAppManager.on(event, listener));
         return () => listeners.forEach(({ event, listener }) => socketAppManager.off(event, listener));
@@ -184,12 +221,13 @@ function useSavedRotations({ establishmentName, attention, cleaning, store }) {
     //  corregida (y esa reemplaza a la de pantalla). Si falla, se dice por qué ('editNotice') y se vuelven a
     //  traer las guardadas, para no enseñar un cambio que no se guardó.
 
-    // editNotice = «por qué no se guardó la última corrección» ('' si se guardó)
+    // editNotice = «qué no se guardó y por qué», la última corrección o el último borrado ('' si se guardó):
+    // 'No se guardó el cambio: …' o 'No se borró la rotación: …'
     const [editNotice, setEditNotice] = useState('');
 
-    // failed = «la API no lo guardó»: se dice por qué y se vuelve a traer la lista
-    const failed = useCallback((error) => {
-        setEditNotice(error.message);
+    // failed = «la API no lo guardó»: se dice qué y por qué, y se vuelve a traer la lista
+    const failed = useCallback((error, what = 'No se guardó el cambio') => {
+        setEditNotice(`${what}: ${error.message}`);
         loadSaved();
     }, [loadSaved]);
 
@@ -246,6 +284,57 @@ function useSavedRotations({ establishmentName, attention, cleaning, store }) {
             .then(updated => setSaved(current => putSaved(current, updated, 'put')))
             .catch(failed);
     }, [failed]);
+
+
+    //  BORRAR UNA ROTACIÓN GUARDADA: solo quien la guardó (pedido del usuario, 2026-11-28). La papelera solo sale
+    //  en las suyas (canDeleteSaved), y la API lo vuelve a comprobar: además no deja borrar una que Client365 ya
+    //  verificó. Si la API no la borra, vuelve a la lista con el porqué en el aviso, como una corrección fallida.
+
+    // userId = «quién usa la app ahora», su _id. Sale de Redux (state.user), que cambia con «Cambiar de usuario» sin
+    // recargar; en la flotante, que no monta Redux, de la copia del login que había al abrirla.
+    const [sessionUserId] = useState(storedUserId);
+    const subscribeUser = useCallback((notify) => (reduxStore ? reduxStore.subscribe(notify) : () => {}), [reduxStore]);
+    const userId = useSyncExternalStore(subscribeUser, () => (reduxStore ? reduxStore.getState().user?._id ?? null : sessionUserId));
+
+    // canDeleteSaved = «la guardó quien usa la app ahora»: solo entonces sale la papelera
+    const canDeleteSaved = useCallback((rotation) => {
+        const author = authorIdOf(rotation);
+        return Boolean(userId && author) && String(author) === String(userId);
+    }, [userId]);
+
+    // removeSaved = «borrar ya la rotación»: primero de pantalla y luego en la API
+    const removeSaved = useCallback((rotationId) => {
+        setEditNotice('');
+        setSaved(current => dropSaved(current, rotationId));
+        deleteRotation(rotationId).catch(error => failed(error, 'No se borró la rotación'));
+    }, [failed]);
+
+    // deleteSaved = «borrar una rotación guardada», preguntando antes, porque no se puede deshacer: con el
+    // BoxModal o, en la flotante, que no monta Redux, con window.confirm. Recibe la rotación entera, para decir cuál.
+    const deleteSaved = useCallback((rotation) => {
+        if (!rotation?._id || !canDeleteSaved(rotation)) return;
+
+        // what / when = «cuál es»: la mesa (o el ticket de un pedido para llevar), y su Ocupa y la hora del disquete
+        const table = String(rotation.tableNumber ?? '').trim();
+        const what = isTakeOut(rotation) ? `el pedido para llevar ${table}` : `la rotación de la mesa ${table}`;
+        const when = [rotation.hourOccupies && `Ocupa ${rotation.hourOccupies}`, rotation.createdAt && `guardada a las ${clock(rotation.createdAt)}`]
+            .filter(Boolean).join(' · ');
+
+        const message = `¿Borrar ${what}?\n\n${when ? `${when}\n` : ''}Se borra para todos y no se puede deshacer.`;
+
+        if (!reduxStore) {
+            if (window.confirm(message)) removeSaved(rotation._id);
+            return;
+        }
+
+        reduxStore.dispatch(showBoxModal({
+            tone: 'warning',
+            title: 'Borrar rotación',
+            message,
+            acceptLabel: 'Borrar',
+            onAccept: () => removeSaved(rotation._id),
+        }));
+    }, [canDeleteSaved, reduxStore, removeSaved]);
 
 
     // addRecovered = «guardar una rotación anotada a mano en Registros» (recoveredRotation: recovered true, en el
@@ -367,7 +456,7 @@ function useSavedRotations({ establishmentName, attention, cleaning, store }) {
     }, [setOrderGuard, acceptNewOrder]);
 
 
-    return { saved, loadSaved, rememberSaved, editNotice, editSaved, addSavedTouch, deleteSavedTouch, addRecovered, exportSaved, findTicket };
+    return { saved, loadSaved, rememberSaved, editNotice, editSaved, addSavedTouch, deleteSavedTouch, deleteSaved, canDeleteSaved, addRecovered, exportSaved, findTicket };
 }
 
 

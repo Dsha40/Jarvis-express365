@@ -20,6 +20,8 @@ import RegisterSavedNew from './RegisterSavedNew.jsx';
  *
  *  «Agregar rotación» abre encima de la lista una fila para anotar a mano la que no se guardó en su
  *  momento (RegisterSavedNew): se guarda como recuperada. Lo único que se recuerda aquí es si está abierta.
+ *
+ *  Al final de cada fila, una papelera para borrarla, SOLO en las que guardó quien usa la app (canDelete).
  */
 
 
@@ -42,7 +44,10 @@ function secondsOf(time) {
  *  @param {function} onEdit             corrige un dato: (data, id) — ver editSaved en useSavedRotations
  *  @param {function} onAddTouch         apunta un toque: (id de la rotación, gerente) — ver addSavedTouch en useSavedRotations
  *  @param {function} onDeleteTouch      quita un toque: (id del toque) — ver deleteSavedTouch en useSavedRotations
- *  @param {string}   editNotice         por qué no se guardó la última corrección ('' si se guardó)
+ *  @param {function} onDelete           opcional. Borra una rotación, preguntando antes: (rotación) — ver deleteSaved en useSavedRotations
+ *  @param {function} canDelete          opcional. Si esa rotación la puede borrar quien usa la app —la guardó él—:
+ *                                       (rotación) => boolean. Solo en esas sale la papelera.
+ *  @param {string}   editNotice         qué no se guardó y por qué, la última corrección o el último borrado ('' si se guardó)
  *  @param {Array}    managers           los botones de los gerentes del local, para las placas de los toques
  *  @param {function} onExport           opcional. Exportar a Excel un turno ('all' | 'day' | 'night'); sin él, el botón sale apagado
  *  @param {function} onDownload         opcional. Lo mismo, pero descargándolo en el equipo (nunca al NAS): el botón
@@ -53,7 +58,7 @@ function secondsOf(time) {
  *                                       el Excel de «Todas»
  *  @param {Array}    dishOptions        las opciones del tipo de plato de los procesos (dishTypes.js)
  */
-export default function RegisterSaved({ saved, establishmentName, attentionLimit, cleaningLimit, onRetry, onEdit, onAddTouch, onDeleteTouch, editNotice, managers, onExport, onDownload, onAddRotation, defaultShift, dishOptions }) {
+export default function RegisterSaved({ saved, establishmentName, attentionLimit, cleaningLimit, onRetry, onEdit, onAddTouch, onDeleteTouch, onDelete, canDelete, editNotice, managers, onExport, onDownload, onAddRotation, defaultShift, dishOptions }) {
 
     const { status, day, documents, message } = saved;
 
@@ -88,7 +93,7 @@ export default function RegisterSaved({ saved, establishmentName, attentionLimit
                 {status === 'ready' && <span className='register-saved-chip register-saved-chip--touches-total'>{totalTouches} {totalTouches === 1 ? 'toque' : 'toques'} en total</span>}
                 {status === 'ready' && abandonedCount > 0 && <span className='register-saved-chip register-saved-chip--abandoned' title='Se quedaron en Mesas sin guardar y se guardaron en un día posterior: su hora va en amarillo'>{abandonedCount} {abandonedCount === 1 ? 'abandonada' : 'abandonadas'}</span>}
                 {status === 'loading' && rotations.length > 0 && <span className='text-[12px] text-jx-tinta3'>actualizando…</span>}
-                {editNotice && <span className='register-saved-chip register-saved-chip--late' role='alert'>No se guardó el cambio: {editNotice}</span>}
+                {editNotice && <span className='register-saved-chip register-saved-chip--late' role='alert'>{editNotice}</span>}
 
                 {/*  A la derecha, juntos: agregar una rotación a mano, descargar en el equipo y exportar (al NAS)  */}
                 <div className='ml-auto flex items-center gap-2'>
@@ -146,6 +151,8 @@ export default function RegisterSaved({ saved, establishmentName, attentionLimit
                             {CYCLE_TITLES.map(title => (
                                 <div key={title} className='register-saved-cell text-center px-1'>{title}</div>
                             ))}
+                            {/*  La columna de la papelera, sin título  */}
+                            <div className='register-saved-cell' aria-hidden='true' />
                         </div>
 
                         <div className='flex-1 min-h-0 overflow-y-auto'>
@@ -171,6 +178,7 @@ export default function RegisterSaved({ saved, establishmentName, attentionLimit
                                     onEdit={onEdit}
                                     onAddTouch={onAddTouch}
                                     onDeleteTouch={onDeleteTouch}
+                                    onDelete={onDelete && canDelete?.(rotation) ? onDelete : undefined}
                                     managers={managers}
                                     dishOptions={dishOptions}
                                 />
