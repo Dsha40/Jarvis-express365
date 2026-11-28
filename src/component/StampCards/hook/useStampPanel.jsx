@@ -5,7 +5,7 @@ import { STAMP_CARDS_OPEN_EVENT } from '../../SentNovelty/hook/useSentModal.jsx'
 /*  EL PANEL DE LAS TARJETAS: ABIERTO O CERRADO
  *
  *  Se abre y se cierra con el botón «Tarjetas» de la barra. Abierto, se cierra también con Escape (y el cursor vuelve al
- *  botón) o con un clic fuera, como el menú de Exportar (ExportExcelButton). También lo abre el aviso de «Entregada con
+ *  botón) o con un clic fuera, como cualquier menú desplegable. También lo abre el aviso de «Entregada con
  *  éxito» con su botón «Ver mis tarjetas» (STAMP_CARDS_OPEN_EVENT, por window: no comparten estado).
  *
  *  @returns {{ open, toggle, close, wrapperRef, buttonRef }}  wrapperRef va en lo que cuenta como «dentro» (la barra y

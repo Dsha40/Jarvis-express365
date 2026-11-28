@@ -1,10 +1,9 @@
 import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ReactReduxContext } from 'react-redux';
-import { getRotationsByEstablishment, saveRotation, updateRotation, addRotationTouch, deleteRotationTouch, deleteRotation } from '../../../libs/fetch_data/rotationFetching.js';
+import { getRotationsByEstablishment, saveRotation, updateRotation, addRotationTouch, deleteRotationTouch, deleteRotation, addRotationProcess } from '../../../libs/fetch_data/rotationFetching.js';
 import { isTakeOut } from '../../../libs/tickets/tableRecords.js';
 import { localOperationalDay, localClock } from '../../../libs/date_time/operationalDay.js';
 import { recoveredRotation } from '../../../libs/tickets/recoveredRotation.js';
-import { exportCustomerServiceWorkbook } from '../../../libs/export/customerServiceWorkbook.js';
 import { findSavedTicket } from '../../../libs/tickets/savedTickets.js';
 import { socketAppManager } from '../../../store/slices/socketio.js';
 import { showBoxModal } from '../../../store/slices/boxModal.js';
@@ -30,10 +29,10 @@ import { randomTouchFinish } from '../../../libs/date_time/touchFinish.js';
  *      2. CORREGIRLA     editSaved, addSavedTouch, deleteSavedTouch: primero en pantalla, luego en la API.
  *                        Lo que se AÑADE aquí —una rotación entera (addRecovered) o un toque— se anotó
  *                        después de que pasara, y va a la API con recovered: true.
- *                        BORRARLA (deleteSaved), preguntando antes: solo quien la guardó (canDeleteSaved,
- *                        con el usuario de la sesión: userId). La API lo vuelve a comprobar.
- *      3. EXPORTARLA     exportSaved: el Excel de atención al cliente (libs/export).
- *      4. LA PREGUNTA    acceptNewOrder, que se le da al registro (store.setOrderGuard) y que este llama
+ *                        AÑADIRLE TICKETS (addSavedProcess), cualquiera. BORRARLA (deleteSaved), preguntando
+ *                        antes, solo quien la guardó (isOwnSaved, con el usuario de la sesión: userId). La API lo
+ *                        vuelve a comprobar.
+ *      3. LA PREGUNTA    acceptNewOrder, que se le da al registro (store.setOrderGuard) y que este llama
  *                        con cada pedido NUEVO de la IA: si su ticket ya está en la lista (findSavedTicket,
  *                        que busca en todas las rotaciones y en todos sus procesos), pregunta.
  *
@@ -49,10 +48,9 @@ import { randomTouchFinish } from '../../../libs/date_time/touchFinish.js';
  *  de día operativo. La ventana flotante no monta Redux y allí no hay BoxModal: pregunta window.confirm.
  *
  *  Recibe: { establishmentName   el local: de cuál se piden las rotaciones
- *            attention, cleaning sus dos límites, para el Excel
  *            store }             el registro (useRegisterStore): setOrderGuard y reapplyOrders
  *  Devuelve: { saved, loadSaved, rememberSaved, editNotice, editSaved, addSavedTouch, deleteSavedTouch,
- *              deleteSaved, canDeleteSaved, addRecovered, exportSaved, findTicket }
+ *              deleteSaved, addSavedProcess, isOwnSaved, addRecovered, findTicket }
  */
 
 
@@ -143,10 +141,10 @@ const authorIdOf = (rotation) => rotation?.createdBy?._id ?? rotation?.createdBy
 
 
 
-function useSavedRotations({ establishmentName, attention, cleaning, store }) {
+function useSavedRotations({ establishmentName, store }) {
 
     // reduxStore = «el store de Redux de esta ventana», o null en la flotante (que no lo monta). De él salen
-    // quién exporta (el usuario, para el nombre del Excel) y el BoxModal de la pregunta.
+    // quién usa la app (el usuario, para saber qué rotaciones son suyas) y el BoxModal de las preguntas.
     const reduxStore = useContext(ReactReduxContext)?.store ?? null;
 
 
@@ -286,9 +284,10 @@ function useSavedRotations({ establishmentName, attention, cleaning, store }) {
     }, [failed]);
 
 
-    //  BORRAR UNA ROTACIÓN GUARDADA: solo quien la guardó (pedido del usuario, 2026-11-28). La papelera solo sale
-    //  en las suyas (canDeleteSaved), y la API lo vuelve a comprobar: además no deja borrar una que Client365 ya
-    //  verificó. Si la API no la borra, vuelve a la lista con el porqué en el aviso, como una corrección fallida.
+    //  BORRAR UNA ROTACIÓN GUARDADA: solo quien la guardó (pedido del usuario, 2026-11-28). La papelera solo sale en las
+    //  suyas (isOwnSaved), y la API lo vuelve a comprobar: además no deja borrar una que Client365 ya verificó. Si la
+    //  API no la borra, vuelve a la lista con el porqué en el aviso, como una corrección fallida. AÑADIRLE TICKETS, en
+    //  cambio, lo puede cualquiera (addSavedProcess; pedido del usuario: «que se pueda agregar desde allí»).
 
     // userId = «quién usa la app ahora», su _id. Sale de Redux (state.user), que cambia con «Cambiar de usuario» sin
     // recargar; en la flotante, que no monta Redux, de la copia del login que había al abrirla.
@@ -296,11 +295,20 @@ function useSavedRotations({ establishmentName, attention, cleaning, store }) {
     const subscribeUser = useCallback((notify) => (reduxStore ? reduxStore.subscribe(notify) : () => {}), [reduxStore]);
     const userId = useSyncExternalStore(subscribeUser, () => (reduxStore ? reduxStore.getState().user?._id ?? null : sessionUserId));
 
-    // canDeleteSaved = «la guardó quien usa la app ahora»: solo entonces sale la papelera
-    const canDeleteSaved = useCallback((rotation) => {
+    // isOwnSaved = «la guardó quien usa la app ahora»: solo entonces sale la papelera
+    const isOwnSaved = useCallback((rotation) => {
         const author = authorIdOf(rotation);
         return Boolean(userId && author) && String(author) === String(userId);
     }, [userId]);
+
+    // addSavedProcess = «añadir un ticket a una rotación guardada»: { ticketNumber, dishType, y sus cuatro horas }. Se
+    // espera a la API antes de pintarlo: el proceso necesita el _id que ella le da para poder corregirlo. Devuelve la
+    // promesa: el formulario la espera para cerrarse, o para decir por qué no se añadió.
+    const addSavedProcess = useCallback((rotationId, fields) => addRotationProcess(rotationId, fields)
+        .then((updated) => {
+            setSaved(current => putSaved(current, updated, 'put'));
+            return updated;
+        }), []);
 
     // removeSaved = «borrar ya la rotación»: primero de pantalla y luego en la API
     const removeSaved = useCallback((rotationId) => {
@@ -312,7 +320,7 @@ function useSavedRotations({ establishmentName, attention, cleaning, store }) {
     // deleteSaved = «borrar una rotación guardada», preguntando antes, porque no se puede deshacer: con el
     // BoxModal o, en la flotante, que no monta Redux, con window.confirm. Recibe la rotación entera, para decir cuál.
     const deleteSaved = useCallback((rotation) => {
-        if (!rotation?._id || !canDeleteSaved(rotation)) return;
+        if (!rotation?._id || !isOwnSaved(rotation)) return;
 
         // what / when = «cuál es»: la mesa (o el ticket de un pedido para llevar), y su Ocupa y la hora del disquete
         const table = String(rotation.tableNumber ?? '').trim();
@@ -334,7 +342,7 @@ function useSavedRotations({ establishmentName, attention, cleaning, store }) {
             acceptLabel: 'Borrar',
             onAccept: () => removeSaved(rotation._id),
         }));
-    }, [canDeleteSaved, reduxStore, removeSaved]);
+    }, [isOwnSaved, reduxStore, removeSaved]);
 
 
     // addRecovered = «guardar una rotación anotada a mano en Registros» (recoveredRotation: recovered true, en el
@@ -353,33 +361,7 @@ function useSavedRotations({ establishmentName, attention, cleaning, store }) {
     }, []);
 
 
-    //  ── 3 · EXPORTARLA ────────────────────────────────────────────────────────────────
-
-    // exportSaved = «el Excel de lo que enseña la pestaña Registros». Devuelve la promesa: el botón la espera, y
-    // con ella dónde acabó el archivo (en el NAS, donde se eligió…: deliverWorkbook).
-    // Recibe: { managers     los botones de gerentes del local (los tiene la pestaña): de ahí las placas G1, A2…
-    //           shift        qué turno: 'all' (el día entero), 'day' o 'night'. Lo elige el menú de Exportar.
-    //           folderShift  con 'all', en la carpeta de qué turno del NAS va: el de la barra
-    //           download }   descargarlo en el equipo en vez de guardarlo en el NAS (el botón «Descargar Excel»)
-    // Quien exporta es el usuario de la sesión (Redux), y va en el nombre del archivo. En la flotante, sin Redux, no va.
-    const exportSaved = useCallback(({ managers, shift = 'all', folderShift, download = false } = {}) => {
-        const user = reduxStore?.getState().user;
-        return exportCustomerServiceWorkbook({
-            rotations: saved.documents,
-            day: saved.day,
-            establishmentName,
-            attentionLimit: attention,
-            cleaningLimit: cleaning,
-            managers,
-            shift,
-            folderShift,
-            download,
-            exporter: [user?.name, user?.surName].filter(Boolean).join(' '),
-        });
-    }, [saved.documents, saved.day, establishmentName, attention, cleaning, reduxStore]);
-
-
-    //  ── 4 · LA PREGUNTA POR LOS TICKETS YA GUARDADOS ──────────────────────────────────
+    //  ── 3 · LA PREGUNTA POR LOS TICKETS YA GUARDADOS ──────────────────────────────────
 
     // findTicket = «dónde está guardado ese ticket hoy»: { rotation, process }, o null. Busca en TODAS las
     // rotaciones de la lista y en todos sus procesos (libs/tickets/savedTickets.js), siempre en la última.
@@ -456,7 +438,7 @@ function useSavedRotations({ establishmentName, attention, cleaning, store }) {
     }, [setOrderGuard, acceptNewOrder]);
 
 
-    return { saved, loadSaved, rememberSaved, editNotice, editSaved, addSavedTouch, deleteSavedTouch, deleteSaved, canDeleteSaved, addRecovered, exportSaved, findTicket };
+    return { saved, loadSaved, rememberSaved, editNotice, editSaved, addSavedTouch, deleteSavedTouch, deleteSaved, addSavedProcess, isOwnSaved, addRecovered, findTicket };
 }
 
 

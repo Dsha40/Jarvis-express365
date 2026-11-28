@@ -17,6 +17,7 @@ import RegisterProcessList from './RegisterProcessList.jsx';
 import RegisterTouchList from './RegisterTouchList.jsx';
 import TouchToggle from './TouchToggle.jsx';
 import SaveRecordButton from './SaveRecordButton.jsx';
+import VerifierMark from './VerifierMark.jsx';
 import { missingForPreparation, isPreparationLate } from './PreparationAlert.jsx';
 import { authorshipTitle } from '../../../../libs/tickets/rotationSync.js';
 import { SHIFTS } from '../../../../libs/tickets/tableRecords.js';
@@ -109,8 +110,11 @@ function NotApplicableCell({ title = 'Pedido para llevar: no lleva esta hora', c
  *                                    (matchOf, en tableView.js): 'exact' marca la celda Mesa; 'partial' o '', nada.
  *  @param {Map}      novelties       opcional. Las novedades enlazadas a las rotaciones, enteras: _id → documento
  *                                    (useLinkedNovelties, en la sesión). Ver 'linked'.
+ *  @param {object}   verification    opcional. Quién la verificó en Client365, y cada uno de sus toques: { mark, first,
+ *                                    second, touches } (useVerificationMarks, en la sesión). Su foto va en la celda
+ *                                    Mesa (VerifierMark) y la de cada toque, en su lista.
  */
-function RegisterRecordRow({ record, liveByKey, attentionLimit, cleaningLimit, attentionOrigin, cleaningOrigin, writeRecord, writeProcess, writeListOpen, addProcess, deleteProcess, clearRecord, closeRecord, addTouch, writeTouch, deleteTouch, onReportDelay, grid, managers, widthOfManagers, establishmentId, authorship = null, pending = false, dishTypes, match = '', novelties }) {
+function RegisterRecordRow({ record, liveByKey, attentionLimit, cleaningLimit, attentionOrigin, cleaningOrigin, writeRecord, writeProcess, writeListOpen, addProcess, deleteProcess, clearRecord, closeRecord, addTouch, writeTouch, deleteTouch, onReportDelay, grid, managers, widthOfManagers, establishmentId, authorship = null, pending = false, dishTypes, match = '', novelties, verification = null }) {
 
     // open = «los procesos están desplegados»; touchesOpen = «los toques de gerente están desplegados».
     // Salen de la rotación y no de un estado de la fila: así se guardan en el equipo con ella.
@@ -478,6 +482,9 @@ function RegisterRecordRow({ record, liveByKey, attentionLimit, cleaningLimit, a
     // free = «la fila está libre»: nadie la ha usado todavía
     const free = !record.date;
 
+    // verified = «Client365 ya la verificó»: lleva la foto de quien lo hizo (VerifierMark)
+    const verified = !free && Boolean(verification?.mark);
+
     // canTouchByHand = «se puede apuntar un toque a mano» desde la lista (RegisterTouchManual): con mesa, y sin ser
     // un pedido para llevar, que no lleva toques
     const canTouchByHand = !noTable && !takeOut;
@@ -596,7 +603,8 @@ function RegisterRecordRow({ record, liveByKey, attentionLimit, cleaningLimit, a
                         className='register-mesa-input w-full h-full text-center bg-transparent placeholder:text-jx-ocre-texto placeholder:font-normal'
                         style={{
                             paddingLeft: record.process.length > 0 ? 'max(0px, calc(80px + 3ch - 100%))' : undefined,
-                            paddingRight: free ? undefined : 'max(0px, calc(44px + 3ch - 100%))',
+                            //  Con la foto de quien la verificó, el hueco de la derecha es el doble
+                            paddingRight: free ? undefined : `max(0px, calc(${verified ? 88 : 44}px + 3ch - 100%))`,
                         }}
                         type='text'
                         value={record.tableNumber}
@@ -605,6 +613,8 @@ function RegisterRecordRow({ record, liveByKey, attentionLimit, cleaningLimit, a
                         title={askingTable && noTable ? 'Escribe primero el número de mesa: el proceso va dentro de la rotación de esa mesa' : (authorshipText || undefined)}
                         aria-label='Número de mesa'
                     />
+                    {/*  Quién la verificó en Client365: su foto, a la izquierda del estado (pedido del usuario)  */}
+                    {verified && <span className='register-mesa-verifier'><VerifierMark entry={verification} /></span>}
                     {
                         !free && (
                             <span
@@ -758,6 +768,7 @@ function RegisterRecordRow({ record, liveByKey, attentionLimit, cleaningLimit, a
                             onClose={() => setTouchesOpen(false)}
                             onCreate={canTouchByHand ? (manager, times) => addTouch(record.id, manager, times) : undefined}
                             establishmentId={establishmentId}
+                            marks={verification?.touches ?? null}
                         />
                     )
                 }

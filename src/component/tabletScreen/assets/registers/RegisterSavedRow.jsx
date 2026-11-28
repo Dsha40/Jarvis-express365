@@ -12,6 +12,8 @@ import RegisterSavedToggle, { Chevron } from './RegisterSavedToggle.jsx';
 import RegisterSavedProcesses from './RegisterSavedProcesses.jsx';
 import RegisterSavedTouches from './RegisterSavedTouches.jsx';
 import RegisterSavedChanges from './RegisterSavedChanges.jsx';
+import RegisterSavedVerification, { RegisterSavedVerificationDetail } from './RegisterSavedVerification.jsx';
+import { isVerified, VERIFIED_NOTE } from '../../../../libs/tickets/verificationMarks.js';
 
 
 /*  UNA ROTACIÓN GUARDADA, EN LA PESTAÑA «REGISTROS»
@@ -30,7 +32,8 @@ import RegisterSavedChanges from './RegisterSavedChanges.jsx';
  *  corrige: es cuándo se guardó, y la pone el servidor.
  *
  *  SE BORRA con la papelera del final, que solo sale si llega 'onDelete': en las que guardó quien usa la app.
- *  Preguntar antes es cosa de la sesión (deleteSaved), que es quien borra.
+ *  Preguntar antes es cosa de la sesión (deleteSaved), que es quien borra. Quien la guardó también le AÑADE TICKETS,
+ *  al pie de su lista de procesos ('onAddProcess').
  *
  *  UN PEDIDO PARA LLEVAR (isTakeOut: su mesa es un '#ticket') no es una rotación: solo trae su proceso.
  *  Sus horas de mesa, sus dos tiempos y sus toques van tachados, como en la pestaña Mesas; los toques
@@ -47,11 +50,11 @@ import RegisterSavedChanges from './RegisterSavedChanges.jsx';
 
 
 // SAVED_GRID = «la rejilla de una rotación guardada»: la misma para la cabecera y cada fila. Las fijas
-// son las justas para su contenido, para que a Creador y Edición les quede sitio aunque el tablero sea
+// son las justas para su contenido, para que a Creador, Edición y Verificación les quede sitio aunque el tablero sea
 // estrecho (con el panel de la inferencia abierto). La última, sin título, es la de la papelera.
 export const SAVED_GRID = {
     display: 'grid',
-    gridTemplateColumns: '56px 48px 84px 84px 84px 84px 88px 100px 100px 92px minmax(0, 1fr) minmax(0, 1fr) 34px',
+    gridTemplateColumns: '56px 48px 84px 84px 84px 84px 88px 100px 100px 92px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.25fr) 34px',
     gridAutoRows: 'minmax(42px, auto)',
 };
 
@@ -65,8 +68,9 @@ export const SAVED_COLUMNS = ['tableNumber', 'hourOccupies', 'hourFirstAttention
 // final. Como flota ('position: absolute'), esa zona de la rejilla es su caja: se pega al borde de abajo de la fila.
 const DRAWER_AREA = { gridColumn: `${SAVED_COLUMNS.length + 2} / -1`, gridRow: '1' };
 
-// CYCLE_TITLES = «los títulos de las columnas del ciclo», en el orden en que las pinta la fila
-export const CYCLE_TITLES = ['Tiempo de 1ra atención', 'Tiempo de limpieza', 'Procesos TP', 'Toques de gerentes', 'Creador', 'Edición'];
+// CYCLE_TITLES = «los títulos de las columnas del ciclo», en el orden en que las pinta la fila. «Verificación» es lo
+// que dijo la verificación de turno (RegisterSavedVerification).
+export const CYCLE_TITLES = ['Tiempo de 1ra atención', 'Tiempo de limpieza', 'Procesos TP', 'Toques de gerentes', 'Creador', 'Edición', 'Verificación'];
 
 // cellTint = «el fondo de una celda»: el color de su columna, suave (reforzado como los demás: tintPercent, en columns.js)
 export const cellTint = (column) => `color-mix(in srgb, ${column.color} ${tintPercent(16)}, var(--color-jx-lienzo))`;
@@ -91,10 +95,14 @@ const abandonedText = (abandoned) => {
  *  @param {function} onDeleteTouch   quita un toque: (id del toque) — ver deleteSavedTouch en Registers
  *  @param {function} onDelete        opcional. Borra la rotación: (rotación) — ver deleteSaved en useSavedRotations.
  *                                    Sin él no sale la papelera: no la guardó quien usa la app.
+ *  @param {function} onAddProcess    opcional. Añade un ticket: (id de la rotación, ticket) => Promise — ver
+ *                                    addSavedProcess. Sin él, no se añade.
  *  @param {Array}    managers        los botones de los gerentes del local, para la placa de cada toque
  *  @param {Array}    dishOptions     las opciones del tipo de plato de sus procesos (dishTypes.js)
+ *  @param {object}   verification    opcional. Lo que dijo la verificación de turno de esta rotación (indexMarksById):
+ *                                    va en la columna «Verificación», y si ya la marcó, la fila queda BLOQUEADA
  */
-export default function RegisterSavedRow({ rotation, attentionLimit, cleaningLimit, onEdit, onAddTouch, onDeleteTouch, onDelete, managers, dishOptions }) {
+export default function RegisterSavedRow({ rotation, attentionLimit, cleaningLimit, onEdit, onAddTouch, onDeleteTouch, onDelete, onAddProcess, managers, dishOptions, verification = null }) {
 
     // open = «qué lista está desplegada»: 'procesos', 'toques', 'cambios' o ninguna ('')
     const [open, setOpen] = useState('');
@@ -142,10 +150,22 @@ export default function RegisterSavedRow({ rotation, attentionLimit, cleaningLim
     const processCount = rotation.process?.length ?? 0;
     const touchCount = rotation.touch?.length ?? 0;
 
+    // locked = «la verificación de turno ya la marcó» (está o no está, en la 1 o en la 2): queda BLOQUEADA, nadie la
+    // corrige —ni su mesa, ni sus horas, ni sus tickets, ni sus toques— ni la borra (pedido del usuario, 2026-11-28; la
+    // API también lo rechaza con 423)
+    const locked = isVerified(verification);
+
     // takeOut = «es un pedido para llevar», que no es una rotación (isTakeOut)
-    // canAddTouches = «se le pueden apuntar toques»: el local tiene gerentes y no es un pedido para llevar
+    // canAddTouches = «se le pueden apuntar toques»: el local tiene gerentes, no es un pedido para llevar y no está verificada
     const takeOut = isTakeOut(rotation);
-    const canAddTouches = managers.length > 0 && !takeOut;
+    const canAddTouches = managers.length > 0 && !takeOut && !locked;
+
+    // canAddProcess = «se le pueden añadir tickets» (cualquiera, no solo quien la guardó): no es un pedido para llevar
+    // —que es un solo ticket— y no está verificada. Entonces su lista de procesos se abre también sin ninguno.
+    const canAddProcess = Boolean(onAddProcess) && !takeOut && !locked;
+
+    // editSaved = «corregir lo guardado», o nada si está bloqueada
+    const editSaved = locked ? undefined : onEdit;
 
     // recovered = «se anotó a mano después, en Registros» (la propiedad 'recovered' de la API): la fila va
     // entera en gris ('register-saved-row--recovered', en registers.css). Sus celdas de datos se quedan sin el
@@ -153,8 +173,8 @@ export default function RegisterSavedRow({ rotation, attentionLimit, cleaningLim
     const recovered = rotation.recovered === true;
     const tintStyle = (column) => (recovered ? undefined : { backgroundColor: cellTint(column) });
 
-    // edit = «corregir un dato de la rotación»
-    const edit = (field) => (value) => onEdit({ [field]: value }, rotation._id);
+    // edit = «corregir un dato de la rotación»: nada si está bloqueada (los campos quedan de solo lectura)
+    const edit = (field) => (locked ? undefined : (value) => onEdit({ [field]: value }, rotation._id));
 
     // attention / cleaning = «las dos duraciones de la mesa», con si se pasaron de su límite
     const attention = rotation.hourFirstAttention ? getTimeReport(rotation.hourOccupies, rotation.hourFirstAttention, attentionLimit) : null;
@@ -169,7 +189,7 @@ export default function RegisterSavedRow({ rotation, attentionLimit, cleaningLim
     const lastChange = rotation.changes?.at(-1);
 
     return (
-        <div ref={rowRef} className={`register-saved-row ${open ? 'register-saved-row--open' : ''} ${recovered ? 'register-saved-row--recovered' : ''}`} style={SAVED_GRID}>
+        <div ref={rowRef} className={`register-saved-row ${open ? 'register-saved-row--open' : ''} ${recovered ? 'register-saved-row--recovered' : ''} ${locked ? 'register-saved-row--locked' : ''}`} style={SAVED_GRID}>
 
             {/*  ABANDONADA: se quedó en Mesas sin guardar y se guardó en un día posterior ('abandoned', lo marca la
                  API). La hora va en amarillo, con el reloj, y dice cuántos días tarde y quién la guardó.  */}
@@ -191,9 +211,9 @@ export default function RegisterSavedRow({ rotation, attentionLimit, cleaningLim
                         : (
                             <div
                                 key={column.id}
-                                className={`register-saved-cell register-saved-cell--edit ${column.id === 'tableNumber' ? 'text-[14px] font-bold' : ''} ${column.id === 'hourFirstAttention' && attentionLate ? 'text-jx-critico-texto font-bold' : ''}`}
+                                className={`register-saved-cell ${locked ? '' : 'register-saved-cell--edit'} ${column.id === 'tableNumber' ? 'text-[14px] font-bold' : ''} ${column.id === 'hourFirstAttention' && attentionLate ? 'text-jx-critico-texto font-bold' : ''}`}
                                 style={tintStyle(column)}
-                                title={column.id === 'tableNumber' ? 'Clic para corregir la mesa' : 'Doble clic para corregir la hora'}
+                                title={locked ? VERIFIED_NOTE : column.id === 'tableNumber' ? 'Clic para corregir la mesa' : 'Doble clic para corregir la hora'}
                             >
                                 {
                                     column.id === 'tableNumber'
@@ -235,7 +255,7 @@ export default function RegisterSavedRow({ rotation, attentionLimit, cleaningLim
             {/*  Procesos TP (Toast POS) y toques: cada cápsula despliega su lista, una a la vez. Un pedido para
                  llevar no lleva toques: va tachado, y solo si ya tenía alguno queda su cápsula.  */}
             <div className='register-saved-cell register-saved-cell--cycle'>
-                <RegisterSavedToggle className='register-saved-chip--process' count={processCount} word='proceso' open={open === 'procesos'} onToggle={() => toggle('procesos')} />
+                <RegisterSavedToggle className='register-saved-chip--process' count={processCount} word='proceso' open={open === 'procesos'} onToggle={() => toggle('procesos')} openEmpty={canAddProcess} />
             </div>
             <div className={`register-saved-cell register-saved-cell--cycle ${takeOut ? 'register-cell--na' : ''}`} title={takeOut ? 'Pedido para llevar: no lleva toques de gerente' : undefined}>
                 {
@@ -267,10 +287,15 @@ export default function RegisterSavedRow({ rotation, attentionLimit, cleaningLim
                 }
             </div>
 
-            {/*  La papelera: solo en las que guardó quien usa la app (onDelete). Apagada hasta pasar por la fila.  */}
+            {/*  Verificación: quién la verificó, qué dijo y qué toques recuperó o negó; despliega el detalle  */}
+            <div className='register-saved-cell register-saved-cell--cycle register-saved-cell--person'>
+                <RegisterSavedVerification entry={verification} open={open === 'verificacion'} onToggle={() => toggle('verificacion')} />
+            </div>
+
+            {/*  La papelera: solo en las que guardó quien usa la app (onDelete), y no en una ya verificada.  */}
             <div className='register-saved-cell register-saved-cell--cycle'>
                 {
-                    onDelete && (
+                    onDelete && !locked && (
                         <button
                             type='button'
                             className='register-touch-delete'
@@ -293,19 +318,30 @@ export default function RegisterSavedRow({ rotation, attentionLimit, cleaningLim
             {
                 open && (
                     <div ref={drawerRef} className='register-saved-drawer' style={DRAWER_AREA}>
-                        {open === 'procesos' && <RegisterSavedProcesses processes={rotation.process} onEdit={onEdit} dishOptions={dishOptions} />}
+                        {
+                            open === 'procesos' && (
+                                <RegisterSavedProcesses
+                                    processes={rotation.process ?? []}
+                                    onEdit={editSaved}
+                                    dishOptions={dishOptions}
+                                    onAdd={canAddProcess ? (fields) => onAddProcess(rotation._id, fields) : undefined}
+                                />
+                            )
+                        }
                         {
                             open === 'toques' && (
                                 <RegisterSavedTouches
                                     touches={rotation.touch ?? []}
                                     managers={managers}
-                                    onEdit={onEdit}
+                                    onEdit={editSaved}
                                     onAdd={canAddTouches ? (manager) => onAddTouch?.(rotation._id, manager) : undefined}
-                                    onDelete={onDeleteTouch}
+                                    onDelete={locked ? undefined : onDeleteTouch}
+                                    marks={verification?.touches ?? null}
                                 />
                             )
                         }
                         {open === 'cambios' && <RegisterSavedChanges rotation={rotation} />}
+                        {open === 'verificacion' && <RegisterSavedVerificationDetail entry={verification} rotation={rotation} managers={managers} />}
                     </div>
                 )
             }

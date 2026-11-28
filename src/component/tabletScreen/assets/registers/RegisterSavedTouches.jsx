@@ -24,11 +24,14 @@ const savedId = (touch) => touch._id;
 
 /*  @param {Array}    touches   los toques de la rotación, como los devuelve la API: [{ _id, ref, name, hourTouch, hourTouchFinish }]
  *  @param {Array}    managers  los botones de los gerentes del local: de ellos salen el orden y la placa
- *  @param {function} onEdit    corrige un dato: (data, id) — ver editSaved en Registers
+ *  @param {function} onEdit    corrige un dato: (data, id) — ver editSaved en Registers. Sin ella (una rotación ya
+ *                              verificada) las horas solo se leen.
  *  @param {function} onAdd     apunta un toque del gerente que recibe; sin ella no se puede añadir
  *  @param {function} onDelete  quita un toque: (id del toque)
+ *  @param {Map}      marks     opcional. Quién verificó cada toque: _id del toque → marca (indexMarksById). Su foto va
+ *                              junto a su orden.
  */
-export default function RegisterSavedTouches({ touches, managers, onEdit, onAdd, onDelete }) {
+export default function RegisterSavedTouches({ touches, managers, onEdit, onAdd, onDelete, marks = null }) {
     return (
         <div className='register-saved-touches' aria-label='Toques de gerente de esta mesa'>
 
@@ -45,8 +48,9 @@ export default function RegisterSavedTouches({ touches, managers, onEdit, onAdd,
                 touches={touches}
                 managers={managers}
                 idOf={savedId}
-                onWrite={(id, field, value) => onEdit({ [field]: value }, id)}
+                onWrite={onEdit ? (id, field, value) => onEdit({ [field]: value }, id) : undefined}
                 onDelete={onDelete}
+                marks={marks}
                 emptyText={`Sin toques todavía${onAdd ? ': pulsa un gerente para apuntar uno' : ''}`}
             />
 

@@ -137,6 +137,46 @@
 .register-mesa-status--done { color: var(--color-jx-verde-barra); }
 .register-mesa-status--open { color: var(--color-jx-ocre-texto); }
 
+/*  QUIÉN LA VERIFICÓ (VerifierMark), a la izquierda del icono de estado: su foto en miniatura, en un anillo verde si
+    está en el video y rojo si no. Aparece con un salto pequeño: llega en vivo desde Client365.  */
+.register-mesa-verifier {
+    position: absolute;
+    right: 24px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: inline-flex;
+}
+
+.register-verifier {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    border-radius: 50%;
+    background: var(--color-jx-hundido);
+    box-shadow: 0 0 0 2px var(--color-jx-verde-barra);
+    font-size: 7.5px;
+    font-weight: 700;
+    letter-spacing: 0.2px;
+    color: var(--color-jx-tinta2);
+    animation: register-verifier-in 380ms cubic-bezier(0.2, 0.9, 0.3, 1.35);
+}
+
+.register-verifier img { width: 100%; height: 100%; object-fit: cover; }
+.register-verifier--out { box-shadow: 0 0 0 2px var(--color-jx-critico); }
+
+@keyframes register-verifier-in {
+    from { opacity: 0; transform: scale(0.4); }
+    to { opacity: 1; transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .register-verifier { animation: none; }
+}
+
 /*  Una hora que todavía no pasó ('-', con 'data-empty' de WrapperText) va apagada: lo que importa son las
     horas que sí están.  */
 .register-rotation__row p[data-empty],
@@ -325,6 +365,124 @@
     background: #ffffff;
     color: var(--color-jx-tinta);
     box-shadow: 0 1px 2px rgb(47 42 30 / 0.18);
+}
+
+
+/*  ── LA PESTAÑA «CROQUIS» (RegisterFloorPlan): el plano del local, solo para mirarlo ─────────────────────
+    Los colores, como en Client365: las mesas en verde, los puestos de barra en ámbar, la barra y los muebles en
+    gris. Cada zona, en un recuadro de rayas con su nombre. Una zona resaltada se pone en verde y las demás se
+    apagan; la mesa buscada late.  */
+.register-plan-count {
+    padding: 2px 8px;
+    border-radius: 9px;
+    font-size: 11.5px;
+    font-weight: 700;
+}
+
+.register-plan-count--table { background: var(--color-jx-verde-suave); color: var(--color-jx-verde-texto); }
+.register-plan-count--seat { background: var(--color-jx-ocre-suave); color: var(--color-jx-ocre-texto); }
+
+.register-plan-search {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 10px;
+    border: 1px solid var(--color-jx-regla2);
+    border-radius: 7px;
+    background: var(--color-jx-tarjeta);
+    color: var(--color-jx-tinta3);
+}
+
+.register-plan-search:focus-within { border-color: var(--color-jx-verde-barra); box-shadow: 0 0 0 2px var(--color-jx-verde-suave); }
+.register-plan-search input { width: 120px; border: 0; padding: 0; background: transparent; color: var(--color-jx-tinta); font-size: 12.5px; outline: none; }
+
+.register-plan-zone {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 26px;
+    padding: 0 10px;
+    border: 1px solid var(--color-jx-regla2);
+    border-radius: 13px;
+    background: var(--color-jx-tarjeta);
+    color: var(--color-jx-tinta2);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.register-plan-zone:hover { color: var(--color-jx-tinta); border-color: var(--color-jx-tinta4); }
+.register-plan-zone:focus-visible { outline: 2px solid var(--color-jx-verde-barra); outline-offset: 1px; }
+.register-plan-zone[aria-pressed='true'] { background: var(--color-jx-verde-barra); border-color: var(--color-jx-verde-barra); color: #ffffff; }
+.register-plan-zone__count { font-size: 11px; font-weight: 700; opacity: 0.75; font-variant-numeric: tabular-nums; }
+
+.register-plan-board {
+    position: absolute;
+    overflow: hidden;
+    border: 1px solid var(--color-jx-regla2);
+    border-radius: 10px;
+    background-color: var(--color-jx-tarjeta);
+    background-image: radial-gradient(color-mix(in srgb, var(--color-jx-regla2) 70%, transparent) 1px, transparent 1px);
+    background-size: 20px 20px;
+}
+
+.register-plan-region {
+    position: absolute;
+    border: 1.5px dashed var(--color-jx-regla2);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--color-jx-panel) 45%, transparent);
+    transition: opacity 160ms ease, border-color 160ms ease, background-color 160ms ease;
+}
+
+.register-plan-region--on { border-color: var(--color-jx-verde-barra); background: color-mix(in srgb, var(--color-jx-verde-suave) 70%, transparent); }
+.register-plan-region--dim { opacity: 0.35; }
+
+.register-plan-region__label {
+    position: absolute;
+    top: -11px;
+    left: 10px;
+    padding: 1px 8px;
+    border-radius: 9px;
+    background: var(--color-jx-tarjeta);
+    box-shadow: 0 0 0 1px var(--color-jx-regla2);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--color-jx-tinta2);
+    white-space: nowrap;
+}
+
+.register-plan-region--on .register-plan-region__label { background: var(--color-jx-verde-barra); box-shadow: none; color: #ffffff; }
+
+.register-plan-piece {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 2px solid var(--color-jx-verde-barra);
+    border-radius: 9px;
+    background: #ffffff;
+    color: var(--color-jx-verde-texto);
+    font-weight: 800;
+    line-height: 1.05;
+    text-align: center;
+    overflow: hidden;
+    transition: opacity 160ms ease;
+}
+
+.register-plan-piece span { padding: 0 2px; overflow-wrap: anywhere; }
+.register-plan-piece--round { border-radius: 50%; }
+.register-plan-piece--seat { border-color: var(--color-jx-ocre); background: var(--color-jx-ocre-suave); color: var(--color-jx-ocre-texto); }
+.register-plan-piece--furniture { border-color: var(--color-jx-gris-borde); background: var(--color-jx-gris-hundido); color: var(--color-jx-tinta3); font-weight: 700; }
+.register-plan-piece--dim { opacity: 0.22; }
+.register-plan-piece--found { opacity: 1; box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-jx-verde-barra) 35%, transparent); animation: register-plan-found 1.2s ease-in-out infinite; }
+
+@keyframes register-plan-found {
+    0%, 100% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-jx-verde-barra) 35%, transparent); }
+    50% { box-shadow: 0 0 0 9px color-mix(in srgb, var(--color-jx-verde-barra) 12%, transparent); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .register-plan-piece--found { animation: none; }
 }
 
 
@@ -867,6 +1025,9 @@
 .register-touch-line:hover { background: var(--color-jx-tarjeta); }
 
 .register-touch-line__order { padding-left: 38px; font-size: 12px; color: var(--color-jx-tinta2); }
+
+/*  El orden del toque con, al lado, quién lo verificó (VerifierMark)  */
+.register-touch-line__order--marked { display: inline-flex; align-items: center; gap: 7px; }
 .register-touch-line__time { height: 100%; font-size: 12px; color: var(--color-jx-tinta); cursor: pointer; }
 
 .register-touch-line__lasted {
@@ -1148,6 +1309,124 @@
 .register-saved-person-toggle:hover { background: var(--color-jx-hundido); }
 .register-saved-person-toggle:focus-visible { outline: 2px solid var(--color-jx-verde-barra); outline-offset: 1px; }
 
+/*  LA COLUMNA «VERIFICACIÓN» (RegisterSavedVerification): el candado si ya está verificada, la foto de quien la
+    verificó (VerifierMark), su nombre corto, lo que dijo —en verde «Está», en rojo «No está»— y los toques que
+    recuperó (+, verde) o negó (−, rojo). Es el botón que despliega el detalle, como la persona de «Edición».  */
+.register-saved-verification {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    min-width: 0;
+    max-width: 100%;
+    padding: 3px 6px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--color-jx-tinta2);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.register-saved-verification__line { display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; }
+
+.register-saved-verification:hover { background: var(--color-jx-hundido); }
+.register-saved-verification:focus-visible { outline: 2px solid var(--color-jx-verde-barra); outline-offset: 1px; }
+.register-saved-verification__lock { display: inline-flex; color: var(--color-jx-tinta3); }
+.register-saved-verification__who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.register-saved-verification__status {
+    flex: none;
+    padding: 0 6px;
+    border-radius: 9px;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 18px;
+}
+
+.register-saved-verification--in .register-saved-verification__status { background: var(--color-jx-verde-suave); color: var(--color-jx-verde-texto); }
+.register-saved-verification--out .register-saved-verification__status { background: var(--color-jx-critico-suave); color: var(--color-jx-critico-texto); }
+
+.register-saved-verification__change {
+    flex: none;
+    padding: 0 5px;
+    border-radius: 9px;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 18px;
+    font-variant-numeric: tabular-nums;
+}
+
+.register-saved-verification__change--added { background: var(--color-jx-verde-suave); color: var(--color-jx-verde-texto); }
+.register-saved-verification__change--denied { background: var(--color-jx-critico-suave); color: var(--color-jx-critico-texto); }
+
+/*  Una fila ya verificada: sus celdas no se corrigen, y el cursor no lo promete  */
+.register-saved-row--locked .register-saved-input,
+.register-saved-row--locked .register-saved-cell { cursor: default; }
+
+/*  El detalle de la verificación, desplegado bajo la fila: cada verificación y cada toque que miró, en una línea.  */
+.register-saved-verification-detail {
+    width: 100%;
+    max-width: 760px;
+    border: 1px solid var(--color-jx-regla2);
+    border-radius: 8px;
+    background: var(--color-jx-tarjeta);
+    font-size: 12.5px;
+    color: var(--color-jx-tinta);
+}
+
+.register-saved-verification-detail__locked {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 12px;
+    background: var(--color-jx-panel);
+    font-weight: 600;
+    color: var(--color-jx-tinta2);
+}
+
+.register-saved-verification-detail__title {
+    padding: 8px 12px 4px;
+    border-top: 1px solid var(--color-jx-regla);
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+    color: var(--color-jx-tinta3);
+}
+
+.register-saved-verification-detail__line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+    padding: 4px 12px;
+    border-top: 1px solid var(--color-jx-regla);
+}
+
+.register-saved-verification-detail__title + .register-saved-verification-detail__line { border-top: 0; }
+.register-saved-verification-detail__pass { flex: none; width: 92px; font-weight: 700; color: var(--color-jx-tinta2); }
+.register-saved-verification-detail__sign { flex: none; width: 14px; font-weight: 800; text-align: center; }
+.register-saved-verification-detail__touch--added .register-saved-verification-detail__sign { color: var(--color-jx-verde-texto); }
+.register-saved-verification-detail__touch--denied .register-saved-verification-detail__sign { color: var(--color-jx-critico-texto); }
+.register-saved-verification-detail__touch--confirmed .register-saved-verification-detail__sign { color: var(--color-jx-tinta3); }
+.register-saved-verification-detail__touch { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; }
+.register-saved-verification-detail__by { display: flex; align-items: center; gap: 6px; flex: none; max-width: 40%; min-width: 0; color: var(--color-jx-tinta2); }
+
+.register-saved-verification-detail__status {
+    flex: none;
+    margin-left: auto;
+    padding: 1px 8px;
+    border-radius: 9px;
+    font-size: 11.5px;
+    font-weight: 700;
+}
+
+.register-saved-verification-detail__touch .register-saved-verification-detail__status { margin-left: 0; }
+.register-saved-verification-detail__status--in { background: var(--color-jx-verde-suave); color: var(--color-jx-verde-texto); }
+.register-saved-verification-detail__status--out { background: var(--color-jx-critico-suave); color: var(--color-jx-critico-texto); }
+
 /*  La lista de cambios (RegisterSavedChanges): quién, a qué hora, qué, el valor de antes y el nuevo.  */
 .register-saved-changes {
     width: 100%;
@@ -1298,6 +1577,41 @@
 
 .register-saved-processes__head > span { display: flex; align-items: center; justify-content: center; text-align: center; }
 
+/*  Sin tickets todavía (solo se abre así si se pueden añadir)  */
+.register-saved-processes__empty {
+    padding: 8px 12px;
+    border-top: 1px solid var(--color-jx-regla);
+    font-size: 12.5px;
+    color: var(--color-jx-tinta3);
+}
+
+/*  AÑADIR UN TICKET (RegisterSavedNewProcess): el botón al pie de la lista y, abierto, una fila verde como la de
+    «Agregar rotación», con Cancelar y Añadir debajo.  */
+.register-saved-processes__add {
+    display: flex;
+    padding: 6px 8px;
+    border-top: 1px solid var(--color-jx-regla);
+}
+
+.register-saved-processes__new .register-saved-input { cursor: text; }
+.register-saved-processes__new .register-saved-input::placeholder { color: var(--color-jx-tinta3); font-weight: 400; }
+
+.register-saved-processes__actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 6px 8px;
+    background: var(--color-jx-verde-suave);
+}
+
+.register-saved-processes__notice {
+    margin-right: auto;
+    color: var(--color-jx-critico-texto);
+    font-size: 12.5px;
+    font-weight: 600;
+}
+
 /*  La lista de toques de una rotación guardada (RegisterSavedTouches): arriba, los botones de los gerentes para
     apuntar uno nuevo; debajo, la misma tabla que en Mesas (RegisterTouchTable), con Inicio, Fin, Duró y los
     totales. '--touch-card' es el papel de esa tabla: el mismo que la tarjeta de toques de Mesas.  */
@@ -1349,94 +1663,6 @@
 
 .register-saved-retry:hover { background: var(--color-jx-hundido); }
 .register-saved-retry:focus-visible { outline: 2px solid var(--color-jx-verde-barra); outline-offset: 1px; }
-
-/*  Exportar a Excel (ExportExcelButton), a la derecha de los totales de «Registros»: el logo y la palabra.
-    Relleno, borde y letra van aquí porque la regla global 'button {}' gana a Tailwind.  */
-/*  El botón y su menú van juntos; el menú cuelga del botón. A la derecha de la cabecera los lleva su
-    contenedor, junto a «Agregar rotación» (RegisterSaved).  */
-.register-export {
-    position: relative;
-}
-
-.register-export-button {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    height: 28px;
-    padding: 0 10px 0 8px;
-    border: 1px solid var(--color-jx-regla2);
-    border-radius: 6px;
-    background: var(--color-jx-tarjeta);
-    color: var(--color-jx-tinta);
-    font-size: 12.5px;
-    font-weight: 600;
-}
-
-.register-export-button:hover:not(:disabled) { background: var(--color-jx-hundido); border-color: #21a366; }
-.register-export-button:focus-visible { outline: 2px solid var(--color-jx-verde-barra); outline-offset: 1px; }
-.register-export-button:disabled { cursor: not-allowed; opacity: 0.55; }
-.register-export-button[aria-expanded='true'] { background: var(--color-jx-hundido); border-color: #21a366; }
-
-/*  El menú del turno (ExportShiftMenu): alineado a la derecha del botón, por encima de la tabla.  */
-.register-export-menu {
-    position: absolute;
-    top: calc(100% + 4px);
-    right: 0;
-    z-index: 30;
-    min-width: 260px;
-    padding: 4px;
-    border: 1px solid var(--color-jx-regla2);
-    border-radius: 8px;
-    background: var(--color-jx-tarjeta);
-    box-shadow: 0 10px 24px rgb(47 42 30 / 0.14);
-}
-
-.register-export-menu__title {
-    padding: 6px 8px 4px;
-    color: var(--color-jx-tinta3);
-    font-size: 10.5px;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-}
-
-.register-export-menu__item {
-    display: grid;
-    grid-template-columns: 16px auto 1fr;
-    align-items: center;
-    gap: 8px;
-    width: 100%;
-    padding: 7px 8px;
-    border-radius: 6px;
-    color: var(--color-jx-tinta);
-    font-size: 12.5px;
-    text-align: left;
-}
-
-.register-export-menu__item:hover:not(:disabled),
-.register-export-menu__item:focus-visible { background-color: var(--color-jx-hundido); outline: none; }
-.register-export-menu__item:disabled { cursor: not-allowed; color: var(--color-jx-tinta4); }
-
-.register-export-menu__icon { display: inline-flex; color: var(--color-jx-tinta2); }
-.register-export-menu__item:disabled .register-export-menu__icon { color: inherit; }
-.register-export-menu__label { font-weight: 600; }
-
-.register-export-menu__count {
-    justify-self: end;
-    color: var(--color-jx-tinta3);
-    font-size: 11.5px;
-    font-variant-numeric: tabular-nums;
-}
-.register-export-menu__item:disabled .register-export-menu__count { color: inherit; }
-
-.register-export-menu__note {
-    margin-top: 4px;
-    padding: 6px 8px 4px;
-    border-top: 1px solid var(--color-jx-regla);
-    color: var(--color-jx-tinta3);
-    font-size: 11.5px;
-}
-
 
 /*  El select del tipo de plato, con una flecha fina y apagada en lugar de la del sistema.  */
 .register-process-line select {
@@ -1569,65 +1795,6 @@
 .register-saved-row--recovered:hover .register-saved-cell--cycle { background-color: color-mix(in srgb, var(--color-jx-gris-borde) 8%, var(--color-jx-gris-regla)); }
 .register-touch-line--recovered,
 .register-touch-line--recovered:hover { background-color: var(--color-jx-gris-regla); }
-
-
-/*  ── DÓNDE QUEDÓ EL EXCEL (ExportResult) ─────────────────────────────────────────────────────────────
-    Cuelga del botón Exportar, como su menú, alineado a la derecha. Verde si se guardó; ámbar si no.  */
-.register-export-result {
-    position: absolute;
-    top: calc(100% + 4px);
-    right: 0;
-    z-index: 30;
-    width: min(520px, 80vw);
-    padding: 10px 12px;
-    border: 1px solid var(--color-jx-regla2);
-    border-radius: 8px;
-    background: var(--color-jx-tarjeta);
-    box-shadow: 0 10px 24px rgb(47 42 30 / 0.14);
-    font-size: 12.5px;
-    color: var(--color-jx-tinta);
-}
-
-.register-export-result--saved { box-shadow: inset 3px 0 0 var(--color-jx-verde-barra), 0 10px 24px rgb(47 42 30 / 0.14); }
-.register-export-result--warning { background: var(--color-jx-aviso-suave); box-shadow: inset 3px 0 0 var(--color-jx-aviso-texto), 0 10px 24px rgb(47 42 30 / 0.14); }
-
-.register-export-result__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.register-export-result__title { font-weight: 700; }
-.register-export-result--saved .register-export-result__title { color: var(--color-jx-verde-texto); }
-.register-export-result--warning .register-export-result__title { color: var(--color-jx-aviso-texto); }
-
-.register-export-result__close { width: 22px; height: 22px; border-radius: 4px; color: var(--color-jx-tinta3); }
-.register-export-result__close:hover { background: var(--color-jx-hundido); color: var(--color-jx-tinta); }
-
-/*  La ruta: en monoespaciada, partida donde haga falta, y seleccionable entera de un clic.  */
-.register-export-result__path {
-    margin-top: 6px;
-    padding: 6px 8px;
-    border-radius: 5px;
-    background: var(--color-jx-hundido);
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 11.5px;
-    line-height: 1.45;
-    overflow-wrap: anywhere;
-    user-select: all;
-}
-
-.register-export-result__reason { margin-top: 6px; color: var(--color-jx-tinta2); line-height: 1.4; }
-
-.register-export-result__copy {
-    margin-top: 8px;
-    height: 26px;
-    padding: 0 10px;
-    border: 1px solid var(--color-jx-regla2);
-    border-radius: 6px;
-    background: var(--color-jx-tarjeta);
-    font-size: 12px;
-    font-weight: 600;
-}
-
-.register-export-result__copy:hover { background: var(--color-jx-hundido); }
-.register-export-result__close:focus-visible,
-.register-export-result__copy:focus-visible { outline: 2px solid var(--color-jx-verde-barra); outline-offset: 1px; }
 
 
 /*  ── UNA DURACIÓN QUE PASÓ DEL TIEMPO DEL LOCAL (exceedsLimit) ───────────────────────────────────────

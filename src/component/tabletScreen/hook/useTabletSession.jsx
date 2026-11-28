@@ -12,6 +12,7 @@ import { useProcessTracking } from './useProcessTracking.jsx';
 import { useRegisterStore } from './useRegisterStore.jsx';
 import { useSavedRotations } from './useSavedRotations.jsx';
 import { useLinkedNovelties } from './useLinkedNovelties.jsx';
+import { useVerificationMarks } from './useVerificationMarks.jsx';
 import { useSimulatorFeedback } from './useSimulatorFeedback.jsx';
 import { useSendCapture } from './useSendCapture.jsx';
 import { useZoom } from './useZoom.jsx';
@@ -69,6 +70,8 @@ import { shiftOfTime } from '../../../libs/date_time/operationalDay.js';
  *      savedRotations, zoom, drag, capture
  *      linkedNovelties                               las novedades enlazadas a las rotaciones, enteras: un Map
  *                                                    _id → documento (useLinkedNovelties)
+ *      verificationMarks                             quién verificó cada rotación y cada toque en Client365:
+ *                                                    { byClient (Mesas), byId (Registros) } (useVerificationMarks)
  *      shift, shiftLocked, toggleShift               el turno con que nacen las rotaciones, si la hora deja
  *                                                    cambiarlo, y cambiarlo
  *      dishTypes                                     el tipo de plato del local: sus opciones y cómo elige la IA
@@ -208,12 +211,16 @@ function useTabletSession({ onReportDelay, establishmentName, attentionLimit } =
     //  Las rotaciones ya guardadas en la API (la pestaña «Registros») y la pregunta por los tickets que la IA
     //  lee otra vez después de guardarlos. Van aquí, en la sesión, y no en la pestaña: la IA lee se vea lo
     //  que se vea en Home, y la pregunta tiene que estar siempre (ver useSavedRotations).
-    const savedRotations = useSavedRotations({ establishmentName: name, attention, cleaning, store });
+    const savedRotations = useSavedRotations({ establishmentName: name, store });
 
     //  Las novedades que tienen enlazadas las rotaciones de Mesas —las demoras y los avisos que se reportaron desde
     //  ellas—, enteras y al día: si se aprobaron, se invalidaron o se modificaron (useLinkedNovelties). Se piden al
     //  abrir la app y se ponen al día con el socket. Una sola vez para toda la tabla.
     const linkedNovelties = useLinkedNovelties(store.records);
+
+    //  Quién verificó cada rotación y cada toque en Client365, con su foto, en vivo (useVerificationMarks; pedido del
+    //  usuario, 2026-11-28). Una sola vez para toda la tabla.
+    const verificationMarks = useVerificationMarks(establishment?._id);
 
     useSimulatorFeedback({
         simulating: tablet.simulated,
@@ -323,7 +330,7 @@ function useTabletSession({ onReportDelay, establishmentName, attentionLimit } =
 
     return {
         name, attention, cleaning, attentionOrigin, cleaningOrigin, establishment,
-        tablet, ai, cards, reading, tracking, store, savedRotations, linkedNovelties,
+        tablet, ai, cards, reading, tracking, store, savedRotations, linkedNovelties, verificationMarks,
         zoom, drag, capture,
         shift, shiftLocked, toggleShift, dishTypes,
         disconnectTablet, clearRegister, reportDelay,

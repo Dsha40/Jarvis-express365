@@ -54,6 +54,8 @@ import './registers.css';
  *  @param {object}   dishTypes       el tipo de plato del local (createDishTypes, en dishTypes.js): las opciones y el tiempo de cada plato
  *  @param {Map}      novelties       opcional. Las novedades enlazadas a las rotaciones, enteras: _id → documento
  *                                    (useLinkedNovelties, en la sesión). Con ellas cada bandera dice en qué quedó su alerta.
+ *  @param {Map}      verifications   opcional. Quién verificó cada rotación y cada toque en Client365: id → marcas
+ *                                    (useVerificationMarks, en la sesión). Cada fila lleva la foto de quien la verificó.
  *
  *  Lo que se ve, de la barra de herramientas (useTableView; propuesta «A · Barra de herramientas»):
  *  @param {Array}    rows            opcional. Las filas que se enseñan, ya buscadas, filtradas y ordenadas, sin las de días
@@ -64,7 +66,7 @@ import './registers.css';
  *  @param {string}   emptyText       qué decir si así no queda ninguna fila
  *  @param {function} onResetFilters  quitar la búsqueda y lo que se muestra (el botón de ese aviso)
  */
-function RegisterTable({ records, liveOrders, attentionLimit, cleaningLimit, attentionOrigin, cleaningOrigin, writeRecord, writeProcess, writeListOpen, addProcess, deleteProcess, clearRecord, closeRecord, addTouch, writeTouch, deleteTouch, onReportDelay, hasReading, readingError, censusing, censusReadings, censusLength, alreadyThere, managers, establishmentId, people, pendingIds, stale, dishTypes, novelties, rows, query = '', sort = 'arrival', filtering = false, emptyText = '', onResetFilters }) {
+function RegisterTable({ records, liveOrders, attentionLimit, cleaningLimit, attentionOrigin, cleaningOrigin, writeRecord, writeProcess, writeListOpen, addProcess, deleteProcess, clearRecord, closeRecord, addTouch, writeTouch, deleteTouch, onReportDelay, hasReading, readingError, censusing, censusReadings, censusLength, alreadyThere, managers, establishmentId, people, pendingIds, stale, dishTypes, novelties, verifications = null, rows, query = '', sort = 'arrival', filtering = false, emptyText = '', onResetFilters }) {
 
     // current = «las rotaciones de hoy, y las filas en blanco»: las de días anteriores van aparte, en su bloque
     const current = useMemo(() => (stale?.ids.size > 0 ? records.filter(record => !stale.ids.has(record.id)) : records), [records, stale]);
@@ -226,6 +228,7 @@ function RegisterTable({ records, liveOrders, attentionLimit, cleaningLimit, att
                             pending={pendingIds?.has(record.id) ?? false}
                             dishTypes={dishTypes}
                             novelties={novelties}
+                            verification={verifications?.get(record.id) ?? null}
                         />
                     ))
                 }

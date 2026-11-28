@@ -16,8 +16,9 @@ import SavedPerson from './SavedPerson.jsx';
 
 // LABELS = «el nombre de cada propiedad que se corrige»: el título de su columna (la clave, si no tiene)
 // 'touch' es un toque añadido (antes '-') o quitado (después '-'): la API lo anota así, con el toque en una línea.
+// 'process' es un ticket añadido en Registros (antes '-', después 'Ticket 15 · PF').
 const LABELS = Object.fromEntries(
-    [...COLUMNS, ...PROCESS_COLUMNS, { id: 'hourTouch', title: 'Hora del toque' }, { id: 'touch', title: 'Toque' }].map(column => [column.id, column.title])
+    [...COLUMNS, ...PROCESS_COLUMNS, { id: 'hourTouch', title: 'Hora del toque' }, { id: 'touch', title: 'Toque' }, { id: 'process', title: 'Ticket añadido' }].map(column => [column.id, column.title])
 );
 
 // clock = «una fecha como hora HH:MM», con la hora de Windows: la que enseña el reloj del equipo (localClock)

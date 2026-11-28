@@ -2,6 +2,7 @@ import { Fragment } from 'react';
 import { WrapperText } from '../../../cells/GridCells.jsx';
 import { groupTouches } from './managers.js';
 import { touchDurationSeconds, formatDuration } from '../../../../libs/date_time/touchFinish.js';
+import VerifierMark from './VerifierMark.jsx';
 
 
 /*  LA TABLA DE LOS TOQUES DE UNA ROTACIÓN: Inicio, Fin y lo que duró cada uno
@@ -20,6 +21,8 @@ import { touchDurationSeconds, formatDuration } from '../../../../libs/date_time
  *  antes de que la API les diera _id) se lee, pero no se corrige ni se quita.
  *
  *  Un toque recuperado (recovered: true: se apuntó después, en Registros) va en gris.
+ *
+ *  En Mesas, junto al orden de cada toque, la foto de quien lo verificó en Client365 ('marks', VerifierMark).
  *
  *  Su aspecto va en las clases 'register-touch-…' de registers.css; los colores de fondo, en '--touch-card', que
  *  pone cada lista.
@@ -70,9 +73,11 @@ const byId = (touch) => touch.id;
  *  @param {function} onWrite    corrige una hora: (id del toque, 'hourTouch' o 'hourTouchFinish', hora)
  *  @param {function} onDelete   borra un toque: (id del toque). Sin ella no sale la papelera
  *  @param {string}   emptyText  lo que se lee sin toques
+ *  @param {Map}      marks      opcional. Quién verificó cada toque en Client365: id del toque → { mark, first, second }
+ *                               (indexMarks, en libs/tickets/verificationMarks.js). Su foto va junto a su orden.
  *  @param {node}     children   lo que va justo debajo de la cabecera de columnas (en Mesas, la fila manual)
  */
-export default function RegisterTouchTable({ touches, managers, idOf = byId, onWrite, onDelete, emptyText = 'Todavía no hay toques en esta mesa', children }) {
+export default function RegisterTouchTable({ touches, managers, idOf = byId, onWrite, onDelete, emptyText = 'Todavía no hay toques en esta mesa', marks = null, children }) {
 
     // groups = «los toques por gerente», con sus duraciones
     const groups = touchGroups(touches, managers, idOf);
@@ -125,7 +130,10 @@ export default function RegisterTouchTable({ touches, managers, idOf = byId, onW
                                         className={`register-touch-grid register-touch-line ${recovered ? 'register-touch-line--recovered' : ''}`}
                                         title={recovered ? 'Toque recuperado: se apuntó después, en Registros' : undefined}
                                     >
-                                        <span className='register-touch-line__order'>{index + 1}.º</span>
+                                        <span className={`register-touch-line__order ${marks?.get(id) ? 'register-touch-line__order--marked' : ''}`}>
+                                            {index + 1}.º
+                                            {id && marks?.get(id) && <VerifierMark entry={marks.get(id)} />}
+                                        </span>
 
                                         <span className='register-touch-line__time' title={write('hourTouch') ? 'Doble clic para corregir la hora del toque' : undefined}>
                                             <WrapperText value={touch.hourTouch ?? ''} updateValue={write('hourTouch')} compact />

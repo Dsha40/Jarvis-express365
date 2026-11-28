@@ -91,6 +91,25 @@ export const addRotationTouch = (id, touch) => {
 };
 
 
+// addRotationProcess = «añadir un ticket a una rotación guardada» (POST /rotation/id=<id>/process)
+// Lo puede hacer cualquiera con sesión, pero no en una rotación ya verificada: la API responde 423 con el porqué, que
+// es el mensaje del error. Un 404 sin mensaje es una API todavía sin esa ruta. Resuelve con la rotación entera, ya con el ticket (y su _id). Rechaza con
+// el error de rotationError.
+// Recibe: id, el _id de la rotación, y process, el ticket ({ ticketNumber, dishType, orderTaking, markedReadyOnTablet,
+// readyInTheKitchen, dishDelivery }).
+export const addRotationProcess = (id, process) => {
+    return new Promise((resolve, reject) => {
+        sessionAxios.post(`${IP}/rotation/id=${id}/process`, process)
+            .then(response => resolve(response.data))
+            .catch(error => {
+                const failure = rotationError(error, 'No se pudo añadir el ticket');
+                if (failure.status === 404 && !error?.response?.data?.message) failure.message = 'El servidor todavía no deja añadir tickets: falta actualizar la API';
+                reject(failure);
+            });
+    });
+};
+
+
 
 // deleteRotationTouch = «quitar un toque de una rotación guardada» (DELETE /rotation/touch/id=<id>)
 // Resuelve con la rotación entera, ya sin el toque. Rechaza con el error de rotationError.

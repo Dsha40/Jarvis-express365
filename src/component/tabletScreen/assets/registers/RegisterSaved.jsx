@@ -3,7 +3,6 @@ import RegisterSavedRow, { SAVED_GRID, SAVED_COLUMNS, CYCLE_TITLES } from './Reg
 import { headerTint } from './columns.js';
 import { operationalDayLabel } from '../../../../libs/date_time/operationalDay.js';
 import { rotationTotals } from '../../../../libs/tickets/rotationTotals.js';
-import ExportExcelButton from './ExportExcelButton.jsx';
 import AddRotationButton from './AddRotationButton.jsx';
 import RegisterSavedNew from './RegisterSavedNew.jsx';
 
@@ -21,7 +20,8 @@ import RegisterSavedNew from './RegisterSavedNew.jsx';
  *  «Agregar rotación» abre encima de la lista una fila para anotar a mano la que no se guardó en su
  *  momento (RegisterSavedNew): se guarda como recuperada. Lo único que se recuerda aquí es si está abierta.
  *
- *  Al final de cada fila, una papelera para borrarla, SOLO en las que guardó quien usa la app (canDelete).
+ *  Al final de cada fila, una papelera para borrarla, SOLO en las que guardó quien usa la app (isOwn). «Añadir ticket»,
+ *  al pie de sus procesos, en todas (salvo verificadas y pedidos para llevar).
  */
 
 
@@ -45,20 +45,20 @@ function secondsOf(time) {
  *  @param {function} onAddTouch         apunta un toque: (id de la rotación, gerente) — ver addSavedTouch en useSavedRotations
  *  @param {function} onDeleteTouch      quita un toque: (id del toque) — ver deleteSavedTouch en useSavedRotations
  *  @param {function} onDelete           opcional. Borra una rotación, preguntando antes: (rotación) — ver deleteSaved en useSavedRotations
- *  @param {function} canDelete          opcional. Si esa rotación la puede borrar quien usa la app —la guardó él—:
- *                                       (rotación) => boolean. Solo en esas sale la papelera.
+ *  @param {function} onAddProcess       opcional. Añade un ticket: (id de la rotación, ticket) => Promise — ver addSavedProcess
+ *  @param {function} isOwn              opcional. Si esa rotación la guardó quien usa la app: (rotación) => boolean.
+ *                                       Solo en esas sale la papelera.
+ *  @param {Map}      verifications      opcional. Lo que dijo la verificación de turno de cada rotación, por su _id
+ *                                       (useVerificationMarks: byId). Va en su columna «Verificación», y la que ya
+ *                                       se verificó queda bloqueada.
  *  @param {string}   editNotice         qué no se guardó y por qué, la última corrección o el último borrado ('' si se guardó)
  *  @param {Array}    managers           los botones de los gerentes del local, para las placas de los toques
- *  @param {function} onExport           opcional. Exportar a Excel un turno ('all' | 'day' | 'night'); sin él, el botón sale apagado
- *  @param {function} onDownload         opcional. Lo mismo, pero descargándolo en el equipo (nunca al NAS): el botón
- *                                       «Descargar Excel», junto a Exportar. Sin él, no sale.
  *  @param {function} onAddRotation      opcional. Guarda una rotación anotada a mano: ({ tableNumber, times, shift }) => Promise
  *                                       (addRecovered, en useSavedRotations). Sin ella no se ofrece agregar.
- *  @param {string}   defaultShift       el turno de la barra: con él empieza la rotación nueva, y a su carpeta del NAS va
- *                                       el Excel de «Todas»
+ *  @param {string}   defaultShift       el turno de la barra: con él empieza la rotación nueva
  *  @param {Array}    dishOptions        las opciones del tipo de plato de los procesos (dishTypes.js)
  */
-export default function RegisterSaved({ saved, establishmentName, attentionLimit, cleaningLimit, onRetry, onEdit, onAddTouch, onDeleteTouch, onDelete, canDelete, editNotice, managers, onExport, onDownload, onAddRotation, defaultShift, dishOptions }) {
+export default function RegisterSaved({ saved, establishmentName, attentionLimit, cleaningLimit, onRetry, onEdit, onAddTouch, onDeleteTouch, onDelete, onAddProcess, isOwn, verifications = null, editNotice, managers, onAddRotation, defaultShift, dishOptions }) {
 
     const { status, day, documents, message } = saved;
 
@@ -85,7 +85,8 @@ export default function RegisterSaved({ saved, establishmentName, attentionLimit
         <div className='flex-1 min-h-0 flex flex-col bg-jx-lienzo'>
 
             {/*  El día y los totales: rotaciones, pedidos para llevar (si hay) y toques de gerente (sin título: el
-                 usuario lo quitó). A la derecha, Exportar a Excel.  */}
+                 usuario lo quitó). A la derecha, «Agregar rotación». (Exportar y Descargar Excel se quitaron el
+                 2026-11-28, a pedido del usuario, con toda su lógica: libs/export.)  */}
             <div className='shrink-0 flex flex-wrap items-center gap-2.5 px-4 py-2 border-b border-jx-regla2'>
                 {day && <span className='text-[13px] font-semibold text-jx-tinta'>{operationalDayLabel(day)} · día operativo</span>}
                 {status === 'ready' && <span className='register-saved-chip register-saved-chip--count'>{rotationCount} {rotationCount === 1 ? 'rotación' : 'rotaciones'}</span>}
@@ -95,11 +96,9 @@ export default function RegisterSaved({ saved, establishmentName, attentionLimit
                 {status === 'loading' && rotations.length > 0 && <span className='text-[12px] text-jx-tinta3'>actualizando…</span>}
                 {editNotice && <span className='register-saved-chip register-saved-chip--late' role='alert'>{editNotice}</span>}
 
-                {/*  A la derecha, juntos: agregar una rotación a mano, descargar en el equipo y exportar (al NAS)  */}
+                {/*  A la derecha: agregar una rotación a mano  */}
                 <div className='ml-auto flex items-center gap-2'>
                     {onAddRotation && <AddRotationButton onAdd={() => setAdding(true)} disabled={adding || !day} />}
-                    {onDownload && <ExportExcelButton rotations={rotations} onExport={onDownload} disabled={rotations.length === 0} download />}
-                    <ExportExcelButton rotations={rotations} onExport={onExport} disabled={rotations.length === 0} folderShift={defaultShift} />
                 </div>
             </div>
 
@@ -178,7 +177,9 @@ export default function RegisterSaved({ saved, establishmentName, attentionLimit
                                     onEdit={onEdit}
                                     onAddTouch={onAddTouch}
                                     onDeleteTouch={onDeleteTouch}
-                                    onDelete={onDelete && canDelete?.(rotation) ? onDelete : undefined}
+                                    onDelete={isOwn?.(rotation) ? onDelete : undefined}
+                                    onAddProcess={onAddProcess}
+                                    verification={verifications?.get(rotation._id) ?? null}
                                     managers={managers}
                                     dishOptions={dishOptions}
                                 />

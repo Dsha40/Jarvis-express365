@@ -1,6 +1,7 @@
 import { WrapperText } from '../../../cells/GridCells.jsx';
 import { DISH_TYPES, optionsWith } from '../../../../libs/tickets/dishTypes.js';
 import SavedTextInput from './SavedTextInput.jsx';
+import RegisterSavedNewProcess from './RegisterSavedNewProcess.jsx';
 
 
 /*  LOS PROCESOS DE UNA ROTACIÓN GUARDADA, DESPLEGADOS (pestaña «Registros»)
@@ -12,6 +13,8 @@ import SavedTextInput from './SavedTextInput.jsx';
  *  'onEdit' con el _id del proceso.
  *
  *  Un proceso guardado antes de que la API les diera _id no se puede señalar: se lee y no se corrige.
+ *
+ *  Quien guardó la rotación le añade tickets al pie ('onAdd', RegisterSavedNewProcess).
  */
 
 
@@ -25,10 +28,13 @@ const HOURS = [
 
 
 /*  @param {Array}    processes  los procesos de la rotación, como los devuelve la API
- *  @param {function} onEdit     corrige un dato: (data, id) — ver editSaved en Registers
+ *  @param {function} onEdit     corrige un dato: (data, id) — ver editSaved en Registers. Sin ella (una rotación ya
+ *                               verificada) todo se lee y nada se corrige.
  *  @param {Array}    dishOptions  las opciones del tipo de plato: la carta del local o, sin ella, la lista de siempre (dishTypes.js)
+ *  @param {function} onAdd      opcional. Añade un ticket: (ticket) => Promise. No llega en una verificada ni en un
+ *                               pedido para llevar; con él, al pie va «Añadir ticket» (RegisterSavedNewProcess)
  */
-export default function RegisterSavedProcesses({ processes, onEdit, dishOptions = DISH_TYPES }) {
+export default function RegisterSavedProcesses({ processes, onEdit, dishOptions = DISH_TYPES, onAdd }) {
     return (
         <div className='register-saved-processes' aria-label='Procesos de esta mesa'>
 
@@ -41,8 +47,9 @@ export default function RegisterSavedProcesses({ processes, onEdit, dishOptions 
             {
                 processes.map((process, position) => {
 
-                    // edit = «corregir un dato de este proceso» (null si no tiene _id)
-                    const edit = process._id ? (field) => (value) => onEdit({ [field]: value }, process._id) : null;
+                    // edit = «corregir un dato de este proceso» (null si no tiene _id, o si la rotación ya se
+                    // verificó: entonces no llega onEdit)
+                    const edit = process._id && onEdit ? (field) => (value) => onEdit({ [field]: value }, process._id) : null;
 
                     return (
                         <div key={process._id ?? position} className='register-saved-processes__row'>
@@ -65,6 +72,11 @@ export default function RegisterSavedProcesses({ processes, onEdit, dishOptions 
                     );
                 })
             }
+
+            {/*  Sin ninguno y sin poder añadir no se llega aquí: la cápsula «0 procesos» no se abre  */}
+            {processes.length === 0 && <div className='register-saved-processes__empty'>Esta rotación todavía no tiene tickets</div>}
+
+            {onAdd && <RegisterSavedNewProcess hours={HOURS} dishOptions={dishOptions} onSave={onAdd} />}
         </div>
     );
 }

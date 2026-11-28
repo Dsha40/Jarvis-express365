@@ -9,6 +9,7 @@ import SyncStatus from './SyncStatus.jsx';
 import RegisterEstablishment from './RegisterEstablishment.jsx';
 import RegisterTable from './RegisterTable.jsx';
 import RegisterSaved from './RegisterSaved.jsx';
+import RegisterFloorPlan from './RegisterFloorPlan.jsx';
 import RegisterTabPanel from './RegisterTabPanel.jsx';
 import RegisterToolbar from './RegisterToolbar.jsx';
 import RegisterViewSummary from './RegisterViewSummary.jsx';
@@ -34,7 +35,8 @@ import useTableView from '../../hook/useTableView.jsx';
  *  de pestaña solo enseña una y oculta la otra (RegisterTabPanel), así que la oculta conserva lo suyo
  *  (pedido del usuario): en Mesas, los procesos y toques desplegados, el aviso de una fila y un guardado
  *  que la API aún no contestó; en Registros, la lista desplegada de una fila (RegisterSavedRow no la
- *  cierra al cambiar de pestaña); en las dos, hasta dónde se había bajado.
+ *  cierra al cambiar de pestaña); en las dos, hasta dónde se había bajado. La tercera, Croquis
+ *  (RegisterFloorPlan), es el plano del local solo para mirarlo: pide el croquis la primera vez que se abre.
  *  Los datos viven en la sesión: las mesas en session.store y las rotaciones guardadas en
  *  session.savedRotations. Ahí vive también la pregunta por los tickets que la IA lee otra vez después de
  *  guardarlos (useSavedRotations), que por eso sigue funcionando aunque este componente no esté en pantalla.
@@ -49,8 +51,8 @@ import useTableView from '../../hook/useTableView.jsx';
  */
 export default function Registers({ session, establishment = session.establishment }) {
 
-    const { reading, tracking, store, savedRotations, linkedNovelties, attention, cleaning, attentionOrigin, cleaningOrigin, clearRegister, reportDelay, shift, shiftLocked, toggleShift, dishTypes } = session;
-    const { saved, loadSaved, editNotice, editSaved, addSavedTouch, deleteSavedTouch, deleteSaved, canDeleteSaved, addRecovered, exportSaved } = savedRotations;
+    const { reading, tracking, store, savedRotations, linkedNovelties, verificationMarks, attention, cleaning, attentionOrigin, cleaningOrigin, clearRegister, reportDelay, shift, shiftLocked, toggleShift, dishTypes } = session;
+    const { saved, loadSaved, editNotice, editSaved, addSavedTouch, deleteSavedTouch, deleteSaved, addSavedProcess, isOwnSaved, addRecovered } = savedRotations;
 
     // managers = «los botones de los gerentes del local» (managers.js). Se arman una vez por local: un
     // array nuevo en cada pintado repintaría la tabla entera.
@@ -64,14 +66,6 @@ export default function Registers({ session, establishment = session.establishme
     useEffect(() => {
         if (view === 'registros') loadSaved();
     }, [view, loadSaved]);
-
-    // exportWithManagers = «exportar a Excel un turno» ('all', 'day' o 'night', del menú de Exportar), con los
-    // gerentes del local: el Resumen cuenta los toques por placa. «Todas» va en el NAS a la carpeta del turno de
-    // la barra (folderShift).
-    const exportWithManagers = useCallback((exported) => exportSaved({ managers, shift: exported, folderShift: shift }), [exportSaved, managers, shift]);
-
-    // downloadWithManagers = «descargar el Excel en este equipo» (el botón «Descargar Excel»): igual, pero nunca al NAS
-    const downloadWithManagers = useCallback((exported) => exportSaved({ managers, shift: exported, download: true }), [exportSaved, managers]);
 
     // rowsInUse = «las filas de Mesas en uso»: lo que se perdería al limpiar (ClearButton). Las libres no cuentan.
     const rowsInUse = useMemo(() => store.records.filter(record => record.date).length, [store.records]);
@@ -115,7 +109,7 @@ export default function Registers({ session, establishment = session.establishme
                 <ClearButton onClear={clearRegister} pending={rowsInUse} />
             </RegisterBar>
 
-            {/*  «Registros»: las rotaciones guardadas de hoy, que aquí se pueden corregir y exportar  */}
+            {/*  «Registros»: las rotaciones guardadas de hoy, que aquí se pueden corregir  */}
             <RegisterTabPanel visible={view === 'registros'}>
                 <RegisterSaved
                     saved={saved}
@@ -127,11 +121,11 @@ export default function Registers({ session, establishment = session.establishme
                     onAddTouch={addSavedTouch}
                     onDeleteTouch={deleteSavedTouch}
                     onDelete={deleteSaved}
-                    canDelete={canDeleteSaved}
+                    onAddProcess={addSavedProcess}
+                    isOwn={isOwnSaved}
+                    verifications={verificationMarks?.byId}
                     editNotice={editNotice}
                     managers={managers}
-                    onExport={exportWithManagers}
-                    onDownload={downloadWithManagers}
                     onAddRotation={addRecoveredHere}
                     defaultShift={shift}
                     dishOptions={dishTypes.options}
@@ -192,10 +186,16 @@ export default function Registers({ session, establishment = session.establishme
                     stale={stale}
                     dishTypes={dishTypes}
                     novelties={linkedNovelties}
+                    verifications={verificationMarks?.byClient}
                 />
 
                 {/*  Lo que se está viendo: cuántas filas y en qué orden  */}
                 <RegisterViewSummary view={tableView.view} shown={tableView.shown} inUse={tableView.inUse} filtering={tableView.filtering} />
+            </RegisterTabPanel>
+
+            {/*  «Croquis»: el plano del local, solo para mirar y memorizar las mesas (nada en vivo)  */}
+            <RegisterTabPanel visible={view === 'croquis'}>
+                <RegisterFloorPlan establishment={establishment} active={view === 'croquis'} />
             </RegisterTabPanel>
         </>
     );

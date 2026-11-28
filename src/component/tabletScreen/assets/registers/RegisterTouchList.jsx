@@ -35,8 +35,10 @@ import LockIcon from './LockIcon.jsx';
  *                                 Sin él no sale la fila manual.
  *  @param {string}   establishmentId  el _id del local: de quién es el gerente por defecto de la fila manual
  *  @param {boolean}  readOnly     opcional. Solo para mirar: sin corregir, borrar ni apuntar
+ *  @param {Map}      marks        opcional. Quién verificó cada toque en Client365 (id del toque → marca): su foto
+ *                                 va junto a su orden (RegisterTouchTable)
  */
-export default function RegisterTouchList({ tableNumber, touches, managers, onWrite, onDelete, onClose, onCreate, establishmentId, readOnly = false }) {
+export default function RegisterTouchList({ tableNumber, touches, managers, onWrite, onDelete, onClose, onCreate, establishmentId, readOnly = false, marks = null }) {
     return (
         <div className='register-process-card register-touch-card absolute right-0 top-full z-[5]' role='dialog' aria-label={`Toques de gerente de la mesa ${tableNumber}${readOnly ? ', solo lectura' : ''}`}>
 
@@ -63,6 +65,7 @@ export default function RegisterTouchList({ tableNumber, touches, managers, onWr
                 onWrite={readOnly ? undefined : onWrite}
                 onDelete={readOnly ? undefined : onDelete}
                 emptyText={readOnly ? 'Esta rotación no tiene toques de gerente' : undefined}
+                marks={marks}
             >
                 {/*  La primera fila: apuntar un toque a mano  */}
                 {!readOnly && onCreate && managers.length > 0 && <RegisterTouchManual managers={managers} onCreate={onCreate} establishmentId={establishmentId} />}
