@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { readRecords, writeRecords, withBlankRows, setRecordField, setProcessField, setListOpen, appendBlankProcess, applyTabletOrders, createRecord, stampShift, bornAt, withBirth } from '../../../libs/tickets/tableRecords.js';
+import { readRecords, writeRecords, withBlankRows, setRecordField, setProcessField, setListOpen, appendBlankProcess, applyTabletOrders, createRecord, stampShift, stampDevice, bornAt, withBirth } from '../../../libs/tickets/tableRecords.js';
+import { deviceId } from '../../../libs/tickets/deviceId.js';
 import { getCurrentTime } from '../../cells/GridCells.jsx';
 import { randomTouchFinish } from '../../../libs/date_time/touchFinish.js';
 import { useRotationSync } from './useRotationSync.jsx';
@@ -101,6 +102,8 @@ function useRegisterStore({ establishmentId, orders, simulating, shift, dishType
             authorId: authorship?.createdById ?? null,
             owner: authorship?.createdBy ?? '',
             userId: userIdRef.current,
+            device: record.deviceId ?? null,
+            thisDevice: deviceId(),
         });
     }, []);
 
@@ -113,7 +116,10 @@ function useRegisterStore({ establishmentId, orders, simulating, shift, dishType
     // lo que no se puede cambiar se queda como estaba (keepLocked). 'trusted': viene de la API, y eso ya vale.
     const commit = useCallback((next, trusted = false) => {
         const allowed = trusted ? next : keepLocked(recordsRef.current, next, lockFor);
-        const withBlanks = withBlankRows(stampShift(recordsRef.current, allowed, shiftRef.current));
+        //  La que acaba de nacer toma el turno, y el equipo donde nace: solo si nace AQUÍ. Lo que llega de la API
+        //  ('trusted') trae el suyo, o ninguno (de antes del campo), y ponerle este haría que este equipo se la quedara.
+        const shifted = stampShift(recordsRef.current, allowed, shiftRef.current);
+        const withBlanks = withBlankRows(trusted ? shifted : stampDevice(recordsRef.current, shifted, deviceId()));
         if (withBlanks === recordsRef.current) return;
 
         recordsRef.current = withBlanks;

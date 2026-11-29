@@ -1,6 +1,7 @@
 import IP from './api_conexion';
 import axiosInstance from './instanceAxios';
 import sessionAxios from './sessionAxios.js';
+import { deviceHeaders } from '../tickets/deviceId.js';
 
 
 /*  LAS PETICIONES DEL CICLO DE LA ROTACIÓN
@@ -22,6 +23,10 @@ import sessionAxios from './sessionAxios.js';
  *  venció, se abre el formulario de volver a entrar y el guardado se repite solo al entrar el mismo usuario. Lo que
  *  solo LEE sigue por instanceAxios: una lectura de fondo no debe abrir un formulario por su cuenta.
  */
+
+
+// Las que CAMBIAN una rotación llevan la cabecera del equipo (deviceHeaders, libs/tickets/deviceId.js): la API deja
+// cambiarla a quien la creó o a cualquiera desde el equipo donde nació (pedido del usuario, 2026-11-29).
 
 
 // rotationError = «el error de una petición, con un mensaje que entienda el operador»
@@ -72,7 +77,7 @@ export const saveRotation = (body) => {
 // de lo que cambia: la rotación, uno de sus procesos o uno de sus toques.
 export const updateRotation = (data, id) => {
     return new Promise((resolve, reject) => {
-        sessionAxios.put(`${IP}/rotation/id=${id}`, data)
+        sessionAxios.put(`${IP}/rotation/id=${id}`, data, { headers: deviceHeaders() })
             .then(response => resolve(response.data))
             .catch(error => reject(rotationError(error, 'No se pudo guardar el cambio', 'Alguien la corrigió al mismo tiempo: vuelve a intentarlo')));
     });
@@ -85,7 +90,7 @@ export const updateRotation = (data, id) => {
 // Recibe: id, el _id de la rotación, y touch, el toque tal cual ({ ref, name, hourTouch, hourTouchFinish, createdAt, recovered }).
 export const addRotationTouch = (id, touch) => {
     return new Promise((resolve, reject) => {
-        sessionAxios.post(`${IP}/rotation/id=${id}/touch`, touch)
+        sessionAxios.post(`${IP}/rotation/id=${id}/touch`, touch, { headers: deviceHeaders() })
             .then(response => resolve(response.data))
             .catch(error => reject(rotationError(error, 'No se pudo apuntar el toque')));
     });
@@ -100,7 +105,7 @@ export const addRotationTouch = (id, touch) => {
 // readyInTheKitchen, dishDelivery }).
 export const addRotationProcess = (id, process) => {
     return new Promise((resolve, reject) => {
-        sessionAxios.post(`${IP}/rotation/id=${id}/process`, process)
+        sessionAxios.post(`${IP}/rotation/id=${id}/process`, process, { headers: deviceHeaders() })
             .then(response => resolve(response.data))
             .catch(error => {
                 const failure = rotationError(error, 'No se pudo añadir el ticket');
@@ -117,7 +122,7 @@ export const addRotationProcess = (id, process) => {
 // Recibe: id, el _id del TOQUE (no el de la rotación).
 export const deleteRotationTouch = (id) => {
     return new Promise((resolve, reject) => {
-        sessionAxios.delete(`${IP}/rotation/touch/id=${id}`)
+        sessionAxios.delete(`${IP}/rotation/touch/id=${id}`, { headers: deviceHeaders() })
             .then(response => resolve(response.data))
             .catch(error => reject(rotationError(error, 'No se pudo quitar el toque')));
     });
@@ -157,7 +162,7 @@ export const deleteRotation = (id) => {
 // Recibe: body, el de toSyncBody (rotationSync.js).
 export const syncRotation = (body) => {
     return new Promise((resolve, reject) => {
-        axiosInstance.put(`${IP}/rotation/client=${encodeURIComponent(body.clientId)}`, body)
+        axiosInstance.put(`${IP}/rotation/client=${encodeURIComponent(body.clientId)}`, body, { headers: deviceHeaders() })
             .then(response => resolve(response.data))
             .catch(error => reject(Object.assign(
                 rotationError(error, 'No se pudo subir la rotación', 'Esta rotación ya está guardada: ahora es de Registros'),
@@ -172,7 +177,7 @@ export const syncRotation = (body) => {
 // está guardada, y esas no se quitan desde Mesas).
 export const removeOpenRotation = (clientId, establishmentId) => {
     return new Promise((resolve, reject) => {
-        axiosInstance.delete(`${IP}/rotation/client=${encodeURIComponent(clientId)}`, { params: { establishment: establishmentId } })
+        axiosInstance.delete(`${IP}/rotation/client=${encodeURIComponent(clientId)}`, { params: { establishment: establishmentId }, headers: deviceHeaders() })
             .then(response => resolve(response.data))
             .catch(error => reject(rotationError(error, 'No se pudo quitar la rotación', 'Esta rotación ya está guardada')));
     });

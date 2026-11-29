@@ -130,6 +130,8 @@ export function createRecord(fields = {}) {
         tableNumber: '',
         takeOut: false,
         shift: null,
+        deviceId: null, //  el equipo donde nació (libs/tickets/deviceId.js): desde él la cambia cualquiera (stampDevice).
+                        //  null en una fila en blanco, y en las que nacieron antes de existir el campo.
         hourOccupies: '',
         hourFirstAttention: '',
         process: [],
@@ -522,6 +524,24 @@ export function stampShift(previous, next, shift) {
 }
 
 
+// stampDevice = «la rotación que acaba de nacer, con el equipo donde nació» (pedido del usuario, 2026-11-29; deviceId.js)
+// Como el turno (stampShift): solo la que nace en este cambio. Las que ya habían nacido no se tocan, tampoco las que
+// llegan de la API sin equipo (de antes de existir el campo, o de otro equipo): ponérselo aquí haría que este equipo se
+// las quedara y las volviera a subir. Recibe la lista de antes, la de después y el equipo. Devuelve next, la MISMA si
+// ninguna acaba de nacer.
+export function stampDevice(previous, next, device) {
+    if (!device) return next;
+    const dated = new Set(previous.filter(record => record.date).map(record => record.id));
+    let changed = false;
+    const stamped = next.map((record) => {
+        if (!record.date || record.deviceId || dated.has(record.id)) return record;
+        changed = true;
+        return { ...record, deviceId: device };
+    });
+    return changed ? stamped : next;
+}
+
+
 // setListOpen = «desplegar o plegar una lista de una mesa»: la de procesos o la de toques (OPEN_LISTS)
 // No es escribirle a la mesa: no le da fecha ni la hace nacer, como sí hace setRecordField.
 export function setListOpen(records, recordId, list, open) {
@@ -660,6 +680,9 @@ function reviveRecord(saved, now) {
 
     //  El turno sí se lee: se puso al nacer y no se deduce de nada. Uno que no sea de SHIFTS no vale.
     record.shift = SHIFTS.includes(saved?.shift) ? saved.shift : null;
+
+    //  El equipo donde nació, tal cual se guardó (las de antes del campo no lo tienen, y la API se lo pone al subirlas)
+    record.deviceId = typeof saved?.deviceId === 'string' && saved.deviceId ? saved.deviceId : null;
 
     const date = new Date(saved?.date ?? now);
     record.date = Number.isFinite(date.getTime()) ? date : now;

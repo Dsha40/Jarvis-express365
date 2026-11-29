@@ -21,6 +21,7 @@ import VerifierMark from './VerifierMark.jsx';
 import { missingForPreparation, isPreparationLate } from './PreparationAlert.jsx';
 import { authorshipTitle } from '../../../../libs/tickets/rotationSync.js';
 import { lockOf, canChange, fixedFor, FREE } from '../../../../libs/tickets/rotationLocks.js';
+import { deviceId } from '../../../../libs/tickets/deviceId.js';
 import { SHIFTS } from '../../../../libs/tickets/tableRecords.js';
 import { isFinished } from '../../../../libs/tickets/tableView.js';
 import { linkedNoveltiesOf, withNoveltyStatus, isApproved, isRejected, RECORD_FIELDS, PROCESS_FIELDS } from '../../../../libs/tickets/linkedNovelties.js';
@@ -187,8 +188,8 @@ function RegisterRecordRow({ record, liveByKey, attentionLimit, cleaningLimit, a
     // lock = «lo que se puede cambiar de esta rotación» (lockOf, en rotationLocks.js): de otro, nada; verificada, todo
     // menos su mesa, su Ocupa y los toques marcados. Una fila libre, todo.
     const lock = useMemo(
-        () => (record.date ? lockOf({ entry: verification, authorId: authorship?.createdById ?? null, owner: authorship?.createdBy ?? '', userId }) : FREE),
-        [record.date, verification, authorship, userId]
+        () => (record.date ? lockOf({ entry: verification, authorId: authorship?.createdById ?? null, owner: authorship?.createdBy ?? '', userId, device: record.deviceId ?? null, thisDevice: deviceId() }) : FREE),
+        [record.date, verification, authorship, userId, record.deviceId]
     );
 
     // write = «anotar un dato de esta rotación», o nada si ese dato no se puede cambiar (la celda queda de solo lectura)

@@ -9,6 +9,7 @@ import { socketAppManager } from '../../../store/slices/socketio.js';
 import { showBoxModal } from '../../../store/slices/boxModal.js';
 import { getCurrentTime } from '../../cells/GridCells.jsx';
 import { randomTouchFinish } from '../../../libs/date_time/touchFinish.js';
+import { deviceId } from '../../../libs/tickets/deviceId.js';
 
 
 /*  LAS ROTACIONES YA GUARDADAS DEL DÍA, Y LA PREGUNTA POR LOS TICKETS REPETIDOS
@@ -310,6 +311,11 @@ function useSavedRotations({ establishmentName, store }) {
         return Boolean(userId && author) && String(author) === String(userId);
     }, [userId]);
 
+    // canEditSaved = «quien usa la app puede cambiar esta rotación guardada» (pedido del usuario, 2026-11-29): la guardó
+    // él, o nació en este equipo (deviceId.js), para que con «Cambiar de usuario» se puedan terminar las del anterior.
+    // Borrarla sigue siendo solo de quien la guardó (isOwnSaved).
+    const canEditSaved = useCallback((rotation) => isOwnSaved(rotation) || (Boolean(rotation?.deviceId) && rotation.deviceId === deviceId()), [isOwnSaved]);
+
     // addSavedProcess = «añadir un ticket a una rotación guardada»: { ticketNumber, dishType, y sus cuatro horas }. Se
     // espera a la API antes de pintarlo: el proceso necesita el _id que ella le da para poder corregirlo. Devuelve la
     // promesa: el formulario la espera para cerrarse, o para decir por qué no se añadió.
@@ -452,7 +458,7 @@ function useSavedRotations({ establishmentName, store }) {
     }, [setOrderGuard, acceptNewOrder]);
 
 
-    return { saved, loadSaved, rememberSaved, editNotice, editSaved, addSavedTouch, deleteSavedTouch, deleteSaved, addSavedProcess, isOwnSaved, addRecovered, findTicket };
+    return { saved, loadSaved, rememberSaved, editNotice, editSaved, addSavedTouch, deleteSavedTouch, deleteSaved, addSavedProcess, isOwnSaved, canEditSaved, addRecovered, findTicket };
 }
 
 

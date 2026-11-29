@@ -111,6 +111,7 @@ export function fromServerRotation(rotation) {
         day: dayOfServer(rotation),
         tableNumber: String(rotation.tableNumber ?? ''),
         shift: SHIFTS.includes(rotation.shift) ? rotation.shift : null,
+        deviceId: typeof rotation.deviceId === 'string' && rotation.deviceId ? rotation.deviceId : null,
     });
 
     record.takeOut = isTicketTable(record.tableNumber);
@@ -149,7 +150,7 @@ export function placeRemote(records, incoming) {
     const index = records.findIndex(record => record.id === incoming.id);
     if (index !== -1) {
         const current = records[index];
-        const merged = { ...incoming, day: current.day ?? incoming.day, processesOpen: current.processesOpen === true, touchesOpen: current.touchesOpen === true };
+        const merged = { ...incoming, day: current.day ?? incoming.day, deviceId: incoming.deviceId ?? current.deviceId ?? null, processesOpen: current.processesOpen === true, touchesOpen: current.touchesOpen === true };
         return records.map((record, position) => (position === index ? merged : record));
     }
 
