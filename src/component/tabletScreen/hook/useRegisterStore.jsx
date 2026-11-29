@@ -24,9 +24,8 @@ import { onReportedDelay } from '../../../libs/tickets/reportedDelay.js';
  *      4. Y se sube a la API en vivo, abierto, por una cola que aguanta sin internet (useRotationSync): otros
  *         equipos del local lo ven al momento, y lo que suben ellos entra aquí. El disquete la cierra (closeRecord).
  *
- *  LO QUE NO SE PUEDE CAMBIAR NO SE CAMBIA (pedido del usuario, 2026-11-29; libs/tickets/rotationLocks.js): la rotación
- *  de otro —la que llega en vivo de otro equipo— solo se mira, y de una que Client365 ya verificó, ni su autor cambia su
- *  mesa, su Ocupa ni los toques marcados. Todo lo que se hace AQUÍ pasa por keepLocked antes de quedar puesto, venga de
+ *  LO VERIFICADO NO SE CAMBIA (pedido del usuario, 2026-11-29; libs/tickets/rotationLocks.js): de una rotación que
+ *  Client365 ya verificó no se cambian su mesa, su Ocupa ni los toques marcados. Lo demás lo cambia cualquiera. Todo lo que se hace AQUÍ pasa por keepLocked antes de quedar puesto, venga de
  *  donde venga (una tecla, el menú, la IA): las celdas ya no dejan, pero esto es lo que de verdad lo para. Lo que llega
  *  de la API (useRotationSync) no pasa por él: eso es lo que ya vale. Limpiar una fila, o vaciar Mesas, deja las que no
  *  se pueden quitar (isProtected).
@@ -43,7 +42,6 @@ import { onReportedDelay } from '../../../libs/tickets/reportedDelay.js';
 //           simulating        hay una simulación en marcha
 //           shift             el turno del toggle de la barra: con él nacen las rotaciones (stampShift)
 //           dishTypeOf        el tipo de plato de un pedido de la IA, con la carta del local (dishTypes.js). Opcional
-//           userId            el _id de quien usa la app (useSessionUserId): de quién es cada rotación
 //           marks }           lo que dijo Client365 de cada rotación de Mesas (useVerificationMarks: byClient)
 // Devuelve: { records, writeRecord, writeProcess, writeListOpen, addProcess, deleteProcess, clearRecord, closeRecord, addTouch, writeTouch, deleteTouch, clear, setOrderGuard, reapplyOrders, sync, setOnClosed }
 //   records                                          las rotaciones, con las filas en blanco del final
@@ -65,7 +63,7 @@ import { onReportedDelay } from '../../../libs/tickets/reportedDelay.js';
 //   clear()                                          vacía el registro entero, menos las que no se pueden quitar
 //   setOrderGuard(guard)                             quién decide si entra un pedido nuevo de la IA: (pedido) => boolean
 //   reapplyOrders()                                  vuelve a pasar los últimos pedidos (tras cambiar lo que decide quien decide)
-function useRegisterStore({ establishmentId, orders, simulating, shift, dishTypeOf, userId = null, marks = null }) {
+function useRegisterStore({ establishmentId, orders, simulating, shift, dishTypeOf, marks = null }) {
 
     const [records, setRecords] = useState(() => withBlankRows([]));
 
@@ -85,27 +83,12 @@ function useRegisterStore({ establishmentId, orders, simulating, shift, dishType
     simulatingRef.current = simulating;
     shiftRef.current = shift;
 
-    // userIdRef / marksRef / peopleRef = «quién usa la app, qué verificó Client365 y quién creó cada rotación»: con ellos
-    // se sabe qué se puede cambiar de cada una (lockFor). peopleRef lo pone la subida en vivo, más abajo.
-    const userIdRef = useRef(userId);
+    // marksRef = «qué verificó Client365 de cada rotación»: con ello se sabe qué quedó fijo (lockFor)
     const marksRef = useRef(marks);
-    const peopleRef = useRef(new Map());
-    userIdRef.current = userId;
     marksRef.current = marks;
 
-    // lockFor = «lo que se puede cambiar de una rotación» (lockOf, en rotationLocks.js). Una fila libre, nada que mirar.
-    const lockFor = useCallback((record) => {
-        if (!record?.date) return null;
-        const authorship = peopleRef.current?.get(record.id) ?? null;
-        return lockOf({
-            entry: marksRef.current?.get(record.id) ?? null,
-            authorId: authorship?.createdById ?? null,
-            owner: authorship?.createdBy ?? '',
-            userId: userIdRef.current,
-            device: record.deviceId ?? null,
-            thisDevice: deviceId(),
-        });
-    }, []);
+    // lockFor = «lo que la verificación dejó fijo en una rotación» (lockOf, en rotationLocks.js). Una fila libre, nada.
+    const lockFor = useCallback((record) => (record?.date ? lockOf({ entry: marksRef.current?.get(record.id) ?? null }) : null), []);
 
 
     // syncRef = «la subida en vivo» (useRotationSync, más abajo): commit le avisa de cada cambio
@@ -232,8 +215,8 @@ function useRegisterStore({ establishmentId, orders, simulating, shift, dishType
         commit(recordsRef.current.map(record => (record.id === recordId ? createRecord() : record)));
     }, [commit]);
 
-    // clearRecord = «limpiar la fila» a mano: no la de otro, ni una que Client365 ya verificó (isProtected), que la API
-    // tampoco quita. Devuelve false si no se limpió.
+    // clearRecord = «limpiar la fila» a mano: no una que Client365 ya verificó (isProtected), que la API tampoco quita.
+    // Devuelve false si no se limpió.
     const clearRecord = useCallback((recordId) => {
         const record = recordsRef.current.find(item => item.id === recordId);
         const lock = record ? lockFor(record) : null;
@@ -252,17 +235,15 @@ function useRegisterStore({ establishmentId, orders, simulating, shift, dishType
         paused: simulating,
     });
     syncRef.current = sync;
-    peopleRef.current = sync.people;
 
     // closeRecord = «el disquete»: la rotación sube CERRADA por la cola y su fila se limpia ya, sin esperar a la API
-    // (optimista). Si la API no la acepta, vuelve a su fila. Devuelve false si no hay local al que subirla, o si no es
-    // de quien usa la app. Una verificada SÍ se guarda: es como se termina.
+    // (optimista). Si la API no la acepta, vuelve a su fila. Devuelve false si no hay local al que subirla. La guarda
+    // cualquiera, y una verificada también: es como se termina.
     const closeRecord = useCallback((record) => {
-        if (lockFor(record)?.mine === false) return false;
         if (!syncRef.current?.close(record)) return false;
         blankRecord(record.id);
         return true;
-    }, [blankRecord, lockFor]);
+    }, [blankRecord]);
 
 
     // changeTouches = «cambiar los toques de una rotación»: 'change' recibe su lista y devuelve la nueva
@@ -304,7 +285,7 @@ function useRegisterStore({ establishmentId, orders, simulating, shift, dishType
 
 
     // clear = «vaciar el registro entero». Preguntar antes no es cosa de aquí: lo hace la sesión. Se quedan las que no se
-    // pueden quitar: las de otro y las que Client365 ya verificó (isProtected).
+    // pueden quitar: las que Client365 ya verificó (isProtected).
     const clear = useCallback(() => commit(recordsRef.current.filter((record) => {
         const lock = lockFor(record);
         return Boolean(lock) && isProtected(lock);

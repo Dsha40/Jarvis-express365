@@ -21,7 +21,6 @@ import VerifierMark from './VerifierMark.jsx';
 import { missingForPreparation, isPreparationLate } from './PreparationAlert.jsx';
 import { authorshipTitle } from '../../../../libs/tickets/rotationSync.js';
 import { lockOf, canChange, fixedFor, FREE } from '../../../../libs/tickets/rotationLocks.js';
-import { deviceId } from '../../../../libs/tickets/deviceId.js';
 import { SHIFTS } from '../../../../libs/tickets/tableRecords.js';
 import { isFinished } from '../../../../libs/tickets/tableView.js';
 import { linkedNoveltiesOf, withNoveltyStatus, isApproved, isRejected, RECORD_FIELDS, PROCESS_FIELDS } from '../../../../libs/tickets/linkedNovelties.js';
@@ -46,10 +45,9 @@ import { clockNow, clockDuration, waitingSeconds } from '../../../../libs/date_t
  *        «+» no crea nada: lleva el cursor a «Mesa» y pide el número, porque un proceso sin mesa no
  *        sabría de qué rotación es.
  *
- *  LO QUE NO SE PUEDE CAMBIAR NO SE OFRECE (pedido del usuario, 2026-11-29; rotationLocks.js): la rotación de otro —la
- *  que llega en vivo de otro equipo— solo se mira: sus celdas no se editan, y sus botones dicen de quién es. De una que
- *  Client365 ya verificó, ni su autor cambia su mesa, su Ocupa ni los toques marcados; lo demás, sí. El registro lo
- *  vuelve a mirar (keepLocked, en useRegisterStore), y la API también.
+ *  LO VERIFICADO NO SE OFRECE (pedido del usuario, 2026-11-29; rotationLocks.js): de una rotación que Client365 ya
+ *  verificó no se cambian su mesa, su Ocupa ni los toques marcados; lo demás, sí, la haya creado quien la haya creado.
+ *  El registro lo vuelve a mirar (keepLocked, en useRegisterStore), y la API también.
  *
  *  LA FILA NO GUARDA NADA. La rotación llega entera en 'record' (libs/tickets/tableRecords.js) y todo
  *  lo que se escribe se pide al registro con writeRecord / writeProcess / addProcess. Ni siquiera si sus
@@ -120,10 +118,9 @@ function NotApplicableCell({ title = 'Pedido para llevar: no lleva esta hora', c
  *  @param {object}   verification    opcional. Quién la verificó en Client365, y cada uno de sus toques: { mark, first,
  *                                    second, touches } (useVerificationMarks, en la sesión). Su foto va en la celda
  *                                    Mesa (VerifierMark) y la de cada toque, en su lista.
- *  @param {string}   userId          opcional. El _id de quien usa la app: con 'authorship', si la rotación es suya
  *  @param {boolean}  justVerified    opcional. Client365 la acaba de verificar: la fila destella unos segundos
  */
-function RegisterRecordRow({ record, liveByKey, attentionLimit, cleaningLimit, attentionOrigin, cleaningOrigin, writeRecord, writeProcess, writeListOpen, addProcess, deleteProcess, clearRecord, closeRecord, addTouch, writeTouch, deleteTouch, onReportDelay, grid, managers, widthOfManagers, establishmentId, authorship = null, pending = false, dishTypes, match = '', novelties, verification = null, userId = null, justVerified = false }) {
+function RegisterRecordRow({ record, liveByKey, attentionLimit, cleaningLimit, attentionOrigin, cleaningOrigin, writeRecord, writeProcess, writeListOpen, addProcess, deleteProcess, clearRecord, closeRecord, addTouch, writeTouch, deleteTouch, onReportDelay, grid, managers, widthOfManagers, establishmentId, authorship = null, pending = false, dishTypes, match = '', novelties, verification = null, justVerified = false }) {
 
     // open = «los procesos están desplegados»; touchesOpen = «los toques de gerente están desplegados».
     // Salen de la rotación y no de un estado de la fila: así se guardan en el equipo con ella.
@@ -185,12 +182,9 @@ function RegisterRecordRow({ record, liveByKey, attentionLimit, cleaningLimit, a
         processCountRef.current = record.process.length;
     }, [takeOut, record.process.length]);
 
-    // lock = «lo que se puede cambiar de esta rotación» (lockOf, en rotationLocks.js): de otro, nada; verificada, todo
-    // menos su mesa, su Ocupa y los toques marcados. Una fila libre, todo.
-    const lock = useMemo(
-        () => (record.date ? lockOf({ entry: verification, authorId: authorship?.createdById ?? null, owner: authorship?.createdBy ?? '', userId, device: record.deviceId ?? null, thisDevice: deviceId() }) : FREE),
-        [record.date, verification, authorship, userId, record.deviceId]
-    );
+    // lock = «lo que la verificación dejó fijo en esta rotación» (lockOf, en rotationLocks.js): verificada, su mesa, su
+    // Ocupa y los toques marcados. Una fila libre, nada.
+    const lock = useMemo(() => (record.date ? lockOf({ entry: verification }) : FREE), [record.date, verification]);
 
     // write = «anotar un dato de esta rotación», o nada si ese dato no se puede cambiar (la celda queda de solo lectura)
     const write = (field) => (canChange(lock, field) ? (value) => writeRecord(record.id, field, value) : undefined);
@@ -222,7 +216,6 @@ function RegisterRecordRow({ record, liveByKey, attentionLimit, cleaningLimit, a
     // addOne = «añadir un proceso a esta rotación y desplegarla para anotarlo»
     // Sin mesa no: el cursor va a «Mesa» y se pide el número.
     const addOne = () => {
-        if (!lock.mine) return setNotice(lock.note);
         if (noTable) {
             tableInputRef.current?.focus();
             return setAskingTable(true);
@@ -234,7 +227,6 @@ function RegisterRecordRow({ record, liveByKey, attentionLimit, cleaningLimit, a
 
     // touchOne = «apuntar un toque de un gerente en esta rotación». Como el «+», sin mesa no: pide el número.
     const touchOne = (manager) => {
-        if (!lock.mine) return setNotice(lock.note);
         if (noTable) {
             tableInputRef.current?.focus();
             return setAskingTable(true);
@@ -269,9 +261,9 @@ function RegisterRecordRow({ record, liveByKey, attentionLimit, cleaningLimit, a
     const loop = useRotationLoop({ active: Boolean(record.date), waits });
 
     // clearRow = «limpiar la fila entera»: la rotación queda en blanco en su sitio, con un id nuevo.
-    // Si estaba subida abierta, se quita de la API (la subida en vivo lo ve sola). La de otro, o una ya verificada, no.
+    // Si estaba subida abierta, se quita de la API (la subida en vivo lo ve sola). Una ya verificada, no.
     const clearRow = () => {
-        if (clearRecord(record.id) === false) setNotice(lock.mine ? 'Verificada en Client365: no se limpia, se guarda con el disquete' : lock.note);
+        if (clearRecord(record.id) === false) setNotice('Verificada en Client365: no se limpia, se guarda con el disquete');
     };
 
     // saveOne = «guardar esta rotación», el disquete. Primero valida: sin número de mesa o sin la hora
@@ -280,8 +272,6 @@ function RegisterRecordRow({ record, liveByKey, attentionLimit, cleaningLimit, a
     // Luego la CIERRA (closeRecord), optimista: la fila se limpia ya y el cierre sube por la cola, también sin
     // internet (se sube al volver). Cuando la API la guarda, entra en Registros; si no la acepta, vuelve a su fila.
     const saveOne = () => {
-
-        if (!lock.mine) return setNotice(lock.note);
 
         // missing = «lo que falta para poder guardar»
         const missing = [
@@ -480,10 +470,8 @@ function RegisterRecordRow({ record, liveByKey, attentionLimit, cleaningLimit, a
         });
     };
 
-    // deliver = «mandar el reporte a Demoras», y decir en la fila si no se pudo. La de otro no: la novedad se apunta en
-    // la rotación, y esa no se cambia.
+    // deliver = «mandar el reporte a Demoras», y decir en la fila si no se pudo
     const deliver = (report) => {
-        if (!lock.mine) return setNotice(lock.note);
         if (record.tableNumber === '') return setNotice('Indica el número de mesa');
 
         const delivered = onReportDelay?.(report);
@@ -592,7 +580,7 @@ function RegisterRecordRow({ record, liveByKey, attentionLimit, cleaningLimit, a
 
     return (
         <div
-            className={`register-rotation ${open ? 'register-rotation--open' : ''} ${free ? 'register-rotation--free' : ''} ${lock.mine ? '' : 'register-rotation--others'} ${justVerified ? 'register-rotation--just-verified' : ''}`}
+            className={`register-rotation ${open ? 'register-rotation--open' : ''} ${free ? 'register-rotation--free' : ''} ${justVerified ? 'register-rotation--just-verified' : ''}`}
             data-record-id={record.id}
             onContextMenu={rowMenu.onContextMenu}
         >
@@ -800,8 +788,6 @@ function RegisterRecordRow({ record, liveByKey, attentionLimit, cleaningLimit, a
                             onClose={() => setTouchesOpen(false)}
                             onCreate={canTouchByHand ? (manager, times) => addTouch(record.id, manager, times) : undefined}
                             establishmentId={establishmentId}
-                            readOnly={!lock.mine}
-                            readOnlyNote={lock.mine ? '' : lock.note}
                             marks={verification?.touches ?? null}
                         />
                     )
@@ -815,7 +801,7 @@ function RegisterRecordRow({ record, liveByKey, attentionLimit, cleaningLimit, a
             {/*  Los procesos, desplegados debajo  */}
             {
                 open && record.process.length > 0 && (
-                    <RegisterProcessList record={record} liveByKey={liveByKey} writeProcess={writeProcess} deleteProcess={deleteProcess} widthOfManagers={widthOfManagers} dishTypes={dishTypes} shift={shift} overdue={loop.overdue} onReportPreparation={askForPreparation} onReportEarlyMark={askForEarlyMark} novelties={novelties} readOnly={!lock.mine} />
+                    <RegisterProcessList record={record} liveByKey={liveByKey} writeProcess={writeProcess} deleteProcess={deleteProcess} widthOfManagers={widthOfManagers} dishTypes={dishTypes} shift={shift} overdue={loop.overdue} onReportPreparation={askForPreparation} onReportEarlyMark={askForEarlyMark} novelties={novelties} />
                 )
             }
 

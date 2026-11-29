@@ -2608,12 +2608,8 @@
 
 
 /*  ── LO QUE NO SE PUEDE CAMBIAR (pedido del usuario, 2026-11-29; libs/tickets/rotationLocks.js) ──
-    LA ROTACIÓN DE OTRO, en Mesas: solo se mira. Sus celdas no se editan; los botones del raíl van apagados y, al
-    pulsarlos, la fila dice de quién es. LA CELDA FIJA (la mesa y Ocupa de una verificada): sin cursor de edición, con un
-    candado pequeño en la esquina. En Registros, lo mismo para sus celdas.  */
-.register-rotation--others .register-rail button,
-.register-rotation--others .register-managers-cell button { opacity: 0.45; }
-.register-rotation--others .register-rotation__row > div { cursor: default; }
+    LA CELDA FIJA (la mesa y Ocupa de una verificada): sin cursor de edición, con un candado pequeño en la esquina. En
+    Registros, lo mismo para sus celdas.  */
 
 .register-cell--fixed,
 .register-saved-cell--fixed { cursor: not-allowed; position: relative; }

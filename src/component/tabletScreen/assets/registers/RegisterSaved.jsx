@@ -21,8 +21,7 @@ import RegisterSavedNew from './RegisterSavedNew.jsx';
  *  momento (RegisterSavedNew): se guarda como recuperada. Lo único que se recuerda aquí es si está abierta.
  *
  *  Al final de cada fila, una papelera para borrarla, SOLO en las que guardó quien usa la app (isOwn). Cambiarla y
- *  «Añadir ticket», también solo en las suyas (pedido del usuario, 2026-11-29; rotationLocks.js): de una verificada, ni
- *  él su mesa, su Ocupa y los toques marcados.
+ *  «Añadir ticket», cualquiera (rotationLocks.js): de una verificada, nadie su mesa, su Ocupa ni los toques marcados.
  */
 
 
@@ -47,8 +46,6 @@ function secondsOf(time) {
  *  @param {function} onDeleteTouch      quita un toque: (id del toque) — ver deleteSavedTouch en useSavedRotations
  *  @param {function} onDelete           opcional. Borra una rotación, preguntando antes: (rotación) — ver deleteSaved en useSavedRotations
  *  @param {function} onAddProcess       opcional. Añade un ticket: (id de la rotación, ticket) => Promise — ver addSavedProcess
- *  @param {function} canEdit            opcional. Si quien usa la app puede cambiar esa rotación: la guardó él o nació
- *                                       en este equipo (canEditSaved). Sin él, isOwn.
  *  @param {function} isOwn              opcional. Si esa rotación la guardó quien usa la app: (rotación) => boolean.
  *                                       Solo en esas sale la papelera.
  *  @param {Map}      verifications      opcional. Lo que dijo la verificación de turno de cada rotación, por su _id
@@ -61,7 +58,7 @@ function secondsOf(time) {
  *  @param {string}   defaultShift       el turno de la barra: con él empieza la rotación nueva
  *  @param {Array}    dishOptions        las opciones del tipo de plato de los procesos (dishTypes.js)
  */
-export default function RegisterSaved({ saved, establishmentName, attentionLimit, cleaningLimit, onRetry, onEdit, onAddTouch, onDeleteTouch, onDelete, onAddProcess, isOwn, canEdit, verifications = null, editNotice, managers, onAddRotation, defaultShift, dishOptions }) {
+export default function RegisterSaved({ saved, establishmentName, attentionLimit, cleaningLimit, onRetry, onEdit, onAddTouch, onDeleteTouch, onDelete, onAddProcess, isOwn, verifications = null, editNotice, managers, onAddRotation, defaultShift, dishOptions }) {
 
     const { status, day, documents, message } = saved;
 
@@ -182,7 +179,6 @@ export default function RegisterSaved({ saved, establishmentName, attentionLimit
                                     onDeleteTouch={onDeleteTouch}
                                     onDelete={isOwn?.(rotation) ? onDelete : undefined}
                                     onAddProcess={onAddProcess}
-                                    mine={canEdit ? canEdit(rotation) : isOwn ? isOwn(rotation) : true}
                                     verification={verifications?.get(rotation._id) ?? null}
                                     managers={managers}
                                     dishOptions={dishOptions}

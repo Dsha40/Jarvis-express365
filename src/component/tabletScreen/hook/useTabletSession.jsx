@@ -10,7 +10,7 @@ import { useTicketReading } from './useTicketReading.jsx';
 import { useCardTracking } from './useCardTracking.jsx';
 import { useProcessTracking } from './useProcessTracking.jsx';
 import { useRegisterStore } from './useRegisterStore.jsx';
-import { useSavedRotations, useSessionUserId } from './useSavedRotations.jsx';
+import { useSavedRotations } from './useSavedRotations.jsx';
 import { useLinkedNovelties } from './useLinkedNovelties.jsx';
 import { useVerificationMarks } from './useVerificationMarks.jsx';
 import { useVerifiedNotices } from './useVerifiedNotices.jsx';
@@ -75,8 +75,6 @@ import { shiftOfTime } from '../../../libs/date_time/operationalDay.js';
  *                                                    { byClient (Mesas), byId (Registros) } (useVerificationMarks)
  *      justVerified                                  Set con las rotaciones de Mesas que Client365 acaba de verificar:
  *                                                    su fila destella unos segundos (y llegó el aviso del sistema)
- *      userId                                        el _id de quien usa la app: solo sus rotaciones se cambian
- *                                                    (rotationLocks.js)
  *      shift, shiftLocked, toggleShift               el turno con que nacen las rotaciones, si la hora deja
  *                                                    cambiarlo, y cambiarlo
  *      dishTypes                                     el tipo de plato del local: sus opciones y cómo elige la IA
@@ -204,10 +202,6 @@ function useTabletSession({ onReportDelay, establishmentName, attentionLimit } =
         fromReading: reading.fromReading,
     });
 
-    //  Quién usa la app (useSessionUserId): solo sus rotaciones se cambian, en Mesas y en Registros (pedido del usuario,
-    //  2026-11-29; rotationLocks.js). Cambia con «Cambiar de usuario».
-    const userId = useSessionUserId();
-
     //  LO QUE CLIENT365 ACABA DE VERIFICAR de lo que hay en Mesas (pedido del usuario, 2026-11-29): la fila destella y
     //  llega un aviso del sistema con la foto de quien la verificó (useVerifiedNotices). Necesita las mesas del registro,
     //  que va más abajo: se las da recordsRef.
@@ -217,15 +211,14 @@ function useTabletSession({ onReportDelay, establishmentName, attentionLimit } =
     //  usuario, 2026-11-28). Una sola vez para toda la tabla. Va antes del registro: con ella sabe qué quedó fijo.
     const verificationMarks = useVerificationMarks(establishment?._id, verifiedNotices.announce);
 
-    //  Las mesas con sus procesos: lo que lee la IA, lo anotado a mano y lo guardado en el equipo. Con quién usa la app y
-    //  lo verificado, para no dejar cambiar lo que no se puede (rotationLocks.js).
+    //  Las mesas con sus procesos: lo que lee la IA, lo anotado a mano y lo guardado en el equipo. Con lo verificado,
+    //  para no dejar cambiar lo que quedó fijo (rotationLocks.js).
     const store = useRegisterStore({
         establishmentId: establishment?._id,
         orders: tracking.orders,
         simulating: tablet.simulated,
         shift,
         dishTypeOf: dishTypes.fromOrder,
-        userId,
         marks: verificationMarks.byClient,
     });
     verifiedNotices.recordsRef.current = store.records;
@@ -348,7 +341,7 @@ function useTabletSession({ onReportDelay, establishmentName, attentionLimit } =
 
     return {
         name, attention, cleaning, attentionOrigin, cleaningOrigin, establishment,
-        tablet, ai, cards, reading, tracking, store, savedRotations, linkedNovelties, verificationMarks, justVerified: verifiedNotices.justVerified, userId,
+        tablet, ai, cards, reading, tracking, store, savedRotations, linkedNovelties, verificationMarks, justVerified: verifiedNotices.justVerified,
         zoom, drag, capture,
         shift, shiftLocked, toggleShift, dishTypes,
         disconnectTablet, clearRegister, reportDelay,

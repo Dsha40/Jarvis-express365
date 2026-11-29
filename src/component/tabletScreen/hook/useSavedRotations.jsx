@@ -9,7 +9,6 @@ import { socketAppManager } from '../../../store/slices/socketio.js';
 import { showBoxModal } from '../../../store/slices/boxModal.js';
 import { getCurrentTime } from '../../cells/GridCells.jsx';
 import { randomTouchFinish } from '../../../libs/date_time/touchFinish.js';
-import { deviceId } from '../../../libs/tickets/deviceId.js';
 
 
 /*  LAS ROTACIONES YA GUARDADAS DEL DÍA, Y LA PREGUNTA POR LOS TICKETS REPETIDOS
@@ -30,10 +29,10 @@ import { deviceId } from '../../../libs/tickets/deviceId.js';
  *      2. CORREGIRLA     editSaved, addSavedTouch, deleteSavedTouch: primero en pantalla, luego en la API.
  *                        Lo que se AÑADE aquí —una rotación entera (addRecovered) o un toque— se anotó
  *                        después de que pasara, y va a la API con recovered: true.
- *                        CAMBIARLA, AÑADIRLE TICKETS (addSavedProcess) y BORRARLA (deleteSaved, preguntando antes),
- *                        solo quien la guardó (isOwnSaved, con el usuario de la sesión: useSessionUserId). De una ya
- *                        verificada, ni él su mesa, su Ocupa y los toques marcados (rotationLocks.js). La API lo
- *                        vuelve a comprobar.
+ *                        CAMBIARLA y AÑADIRLE TICKETS (addSavedProcess), cualquiera; de una ya verificada, nadie su
+ *                        mesa, su Ocupa y los toques marcados (rotationLocks.js). BORRARLA (deleteSaved, preguntando
+ *                        antes), solo quien la guardó (isOwnSaved, con el usuario de la sesión: useSessionUserId). La
+ *                        API lo vuelve a comprobar.
  *      3. LA PREGUNTA    acceptNewOrder, que se le da al registro (store.setOrderGuard) y que este llama
  *                        con cada pedido NUEVO de la IA: si su ticket ya está en la lista (findSavedTicket,
  *                        que busca en todas las rotaciones y en todos sus procesos), pregunta.
@@ -299,22 +298,16 @@ function useSavedRotations({ establishmentName, store }) {
     //  BORRAR UNA ROTACIÓN GUARDADA: solo quien la guardó (pedido del usuario, 2026-11-28). La papelera solo sale en las
     //  suyas (isOwnSaved), y la API lo vuelve a comprobar: además no deja borrar una que Client365 ya verificó. Si la
     //  API no la borra, vuelve a la lista con el porqué en el aviso, como una corrección fallida. CAMBIARLA Y AÑADIRLE
-    //  TICKETS, también solo quien la creó (pedido del usuario, 2026-11-29; antes, los tickets, cualquiera).
+    //  TICKETS, cualquiera (el 2026-11-29 fue solo de su autor unas horas, y el usuario pidió quitarlo).
 
     // userId = «quién usa la app ahora», su _id (useSessionUserId)
     const userId = useSessionUserId();
 
-    // isOwnSaved = «la guardó quien usa la app ahora»: solo entonces sale la papelera y, desde el 2026-11-29, solo
-    // entonces se cambia (pedido del usuario; rotationLocks.js)
+    // isOwnSaved = «la guardó quien usa la app ahora»: solo entonces sale la papelera
     const isOwnSaved = useCallback((rotation) => {
         const author = authorIdOf(rotation);
         return Boolean(userId && author) && String(author) === String(userId);
     }, [userId]);
-
-    // canEditSaved = «quien usa la app puede cambiar esta rotación guardada» (pedido del usuario, 2026-11-29): la guardó
-    // él, o nació en este equipo (deviceId.js), para que con «Cambiar de usuario» se puedan terminar las del anterior.
-    // Borrarla sigue siendo solo de quien la guardó (isOwnSaved).
-    const canEditSaved = useCallback((rotation) => isOwnSaved(rotation) || (Boolean(rotation?.deviceId) && rotation.deviceId === deviceId()), [isOwnSaved]);
 
     // addSavedProcess = «añadir un ticket a una rotación guardada»: { ticketNumber, dishType, y sus cuatro horas }. Se
     // espera a la API antes de pintarlo: el proceso necesita el _id que ella le da para poder corregirlo. Devuelve la
@@ -458,7 +451,7 @@ function useSavedRotations({ establishmentName, store }) {
     }, [setOrderGuard, acceptNewOrder]);
 
 
-    return { saved, loadSaved, rememberSaved, editNotice, editSaved, addSavedTouch, deleteSavedTouch, deleteSaved, addSavedProcess, isOwnSaved, canEditSaved, addRecovered, findTicket };
+    return { saved, loadSaved, rememberSaved, editNotice, editSaved, addSavedTouch, deleteSavedTouch, deleteSaved, addSavedProcess, isOwnSaved, addRecovered, findTicket };
 }
 
 

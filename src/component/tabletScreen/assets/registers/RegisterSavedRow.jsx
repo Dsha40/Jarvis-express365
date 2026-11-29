@@ -14,7 +14,7 @@ import RegisterSavedTouches from './RegisterSavedTouches.jsx';
 import RegisterSavedChanges from './RegisterSavedChanges.jsx';
 import RegisterSavedVerification, { RegisterSavedVerificationDetail } from './RegisterSavedVerification.jsx';
 import { isVerified } from '../../../../libs/tickets/verificationMarks.js';
-import { VERIFIED_FIELDS, VERIFIED_NOTE, ownerNote } from '../../../../libs/tickets/rotationLocks.js';
+import { VERIFIED_FIELDS, VERIFIED_NOTE } from '../../../../libs/tickets/rotationLocks.js';
 
 
 /*  UNA ROTACIÓN GUARDADA, EN LA PESTAÑA «REGISTROS»
@@ -36,9 +36,8 @@ import { VERIFIED_FIELDS, VERIFIED_NOTE, ownerNote } from '../../../../libs/tick
  *  Preguntar antes es cosa de la sesión (deleteSaved), que es quien borra. Quien la guardó también le AÑADE TICKETS,
  *  al pie de su lista de procesos ('onAddProcess').
  *
- *  SOLO LA CAMBIA QUIEN LA CREÓ ('mine'; pedido del usuario, 2026-11-29; rotationLocks.js): las de otro se miran. Y de
- *  una que Client365 ya verificó, ni él su mesa, su Ocupa y los toques que marcó; lo demás —1ra atención, Desocupa,
- *  Limpieza, tickets y toques nuevos— sí. La API lo vuelve a mirar.
+ *  LA CAMBIA CUALQUIERA (rotationLocks.js), salvo lo que Client365 ya verificó: su mesa, su Ocupa y los toques que marcó;
+ *  lo demás —1ra atención, Desocupa, Limpieza, tickets y toques nuevos— sí. La API lo vuelve a mirar.
  *
  *  UN PEDIDO PARA LLEVAR (isTakeOut: su mesa es un '#ticket') no es una rotación: solo trae su proceso.
  *  Sus horas de mesa, sus dos tiempos y sus toques van tachados, como en la pestaña Mesas; los toques
@@ -107,9 +106,8 @@ const abandonedText = (abandoned) => {
  *  @param {object}   verification    opcional. Lo que dijo la verificación de turno de esta rotación (indexMarksById):
  *                                    va en la columna «Verificación», y si ya la marcó, su mesa, su Ocupa y los toques
  *                                    marcados quedan fijos
- *  @param {boolean}  mine            la creó quien usa la app: solo entonces se cambia
  */
-export default function RegisterSavedRow({ rotation, attentionLimit, cleaningLimit, onEdit, onAddTouch, onDeleteTouch, onDelete, onAddProcess, managers, dishOptions, verification = null, mine = true }) {
+export default function RegisterSavedRow({ rotation, attentionLimit, cleaningLimit, onEdit, onAddTouch, onDeleteTouch, onDelete, onAddProcess, managers, dishOptions, verification = null }) {
 
     // open = «qué lista está desplegada»: 'procesos', 'toques', 'cambios' o ninguna ('')
     const [open, setOpen] = useState('');
@@ -162,25 +160,22 @@ export default function RegisterSavedRow({ rotation, attentionLimit, cleaningLim
     // quedaba entera. La API también lo rechaza con 423)
     const verified = isVerified(verification);
 
-    // fixedNote = «por qué este dato no se cambia» ('' si se puede): de otro, ninguno; verificada, su mesa y su Ocupa
-    const fixedNote = (field) => (!mine ? ownerNote(fullName(rotation.createdBy)) : verified && VERIFIED_FIELDS.includes(field) ? VERIFIED_NOTE : '');
-
-    // locked = «la fila entera solo se mira»: es de otro
-    const locked = !mine;
+    // fixedNote = «por qué este dato no se cambia» ('' si se puede): de una verificada, su mesa y su Ocupa
+    const fixedNote = (field) => (verified && VERIFIED_FIELDS.includes(field) ? VERIFIED_NOTE : '');
 
     // takeOut = «es un pedido para llevar», que no es una rotación (isTakeOut)
-    // canAddTouches = «se le pueden apuntar toques»: es suya, el local tiene gerentes y no es un pedido para llevar. En
-    // una verificada también: el toque nuevo no lo ha marcado nadie.
+    // canAddTouches = «se le pueden apuntar toques»: el local tiene gerentes y no es un pedido para llevar. En una
+    // verificada también: el toque nuevo no lo ha marcado nadie.
     const takeOut = isTakeOut(rotation);
-    const canAddTouches = mine && managers.length > 0 && !takeOut;
+    const canAddTouches = managers.length > 0 && !takeOut;
 
-    // canAddProcess = «se le pueden añadir tickets»: es suya y no es un pedido para llevar —que es un solo ticket—. En una
+    // canAddProcess = «se le pueden añadir tickets»: no es un pedido para llevar —que es un solo ticket—. En una
     // verificada también: los tickets no los fija la verificación. Entonces su lista de procesos se abre también sin ninguno.
-    const canAddProcess = mine && Boolean(onAddProcess) && !takeOut;
+    const canAddProcess = Boolean(onAddProcess) && !takeOut;
 
-    // editSaved = «corregir lo guardado» (sus procesos y sus toques), o nada si es de otro. Los toques marcados no se
-    // corrigen: lo mira su lista (lockMarked).
-    const editSaved = mine ? onEdit : undefined;
+    // editSaved = «corregir lo guardado» (sus procesos y sus toques). Los toques marcados no se corrigen: lo mira su
+    // lista (lockMarked).
+    const editSaved = onEdit;
 
     // recovered = «se anotó a mano después, en Registros» (la propiedad 'recovered' de la API): la fila va
     // entera en gris ('register-saved-row--recovered', en registers.css). Sus celdas de datos se quedan sin el
@@ -204,7 +199,7 @@ export default function RegisterSavedRow({ rotation, attentionLimit, cleaningLim
     const lastChange = rotation.changes?.at(-1);
 
     return (
-        <div ref={rowRef} className={`register-saved-row ${open ? 'register-saved-row--open' : ''} ${recovered ? 'register-saved-row--recovered' : ''} ${locked ? 'register-saved-row--locked' : ''}`} style={SAVED_GRID}>
+        <div ref={rowRef} className={`register-saved-row ${open ? 'register-saved-row--open' : ''} ${recovered ? 'register-saved-row--recovered' : ''}`} style={SAVED_GRID}>
 
             {/*  ABANDONADA: se quedó en Mesas sin guardar y se guardó en un día posterior ('abandoned', lo marca la
                  API). La hora va en amarillo, con el reloj, y dice cuántos días tarde y quién la guardó.  */}
@@ -350,7 +345,7 @@ export default function RegisterSavedRow({ rotation, attentionLimit, cleaningLim
                                     managers={managers}
                                     onEdit={editSaved}
                                     onAdd={canAddTouches ? (manager) => onAddTouch?.(rotation._id, manager) : undefined}
-                                    onDelete={mine ? onDeleteTouch : undefined}
+                                    onDelete={onDeleteTouch}
                                     marks={verification?.touches ?? null}
                                 />
                             )

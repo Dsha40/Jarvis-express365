@@ -293,24 +293,16 @@ function cellMenu({ target, record, process, facts, actions }) {
 }
 
 
-// CHANGES = «las opciones que cambian la rotación»: con la de otro, todas apagadas (pedido del usuario, 2026-11-29)
-const CHANGES = new Set([
-    'add-process', 'save', 'clear-row', 'edit', 'now', 'paste', 'clear', 'kitchen', 'delivery', 'delete-process',
-    'report-attention', 'report-cleaning', 'report-preparation', 'report-early-mark',
-]);
-
-// CELL_CHANGES = «las opciones que cambian una celda», apagadas también en la mesa y Ocupa de una verificada
+// CELL_CHANGES = «las opciones que cambian una celda», apagadas en la mesa y Ocupa de una verificada
 const CELL_CHANGES = new Set(['edit', 'now', 'paste', 'clear']);
 
-// lockMenu = «el menú, con lo que no se puede cambiar apagado y diciendo por qué» (rotationLocks.js): en la rotación
-// de otro, todo lo que la cambia; en una que Client365 ya verificó, limpiar la fila (se guarda con el disquete) y
-// tocar su mesa o su Ocupa. 'lock' es su candado (lockOf); sin él, o libre, el menú tal cual.
+// lockMenu = «el menú, con lo que la verificación dejó fijo apagado y diciendo por qué» (rotationLocks.js): en una que
+// Client365 ya verificó, limpiar la fila (se guarda con el disquete) y tocar su mesa o su Ocupa. 'lock' es su candado
+// (lockOf); sin él, o sin nada fijo, el menú tal cual.
 function lockMenu(menu, target, lock) {
-    if (!menu || !lock || (lock.mine && !lock.verified && lock.touches.size === 0)) return menu;
+    if (!menu || !lock || (!lock.verified && lock.touches.size === 0)) return menu;
 
     const blockedWhy = (item) => {
-        if (!CHANGES.has(item.id)) return '';
-        if (!lock.mine) return lock.note;
         if (item.id === 'clear-row') return 'Verificada en Client365: no se limpia, se guarda con el disquete';
         const fixedCell = target?.kind === 'cell' && !target.processId && lock.verified && VERIFIED_FIELDS.includes(target.column);
         return CELL_CHANGES.has(item.id) && fixedCell ? lock.note : '';
