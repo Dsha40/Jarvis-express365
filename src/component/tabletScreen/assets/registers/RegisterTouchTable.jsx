@@ -3,6 +3,7 @@ import { WrapperText } from '../../../cells/GridCells.jsx';
 import { groupTouches } from './managers.js';
 import { touchDurationSeconds, formatDuration } from '../../../../libs/date_time/touchFinish.js';
 import VerifierMark from './VerifierMark.jsx';
+import { VERIFIED_NOTE } from '../../../../libs/tickets/rotationLocks.js';
 
 
 /*  LA TABLA DE LOS TOQUES DE UNA ROTACIÓN: Inicio, Fin y lo que duró cada uno
@@ -75,9 +76,11 @@ const byId = (touch) => touch.id;
  *  @param {string}   emptyText  lo que se lee sin toques
  *  @param {Map}      marks      opcional. Quién verificó cada toque en Client365: id del toque → { mark, first, second }
  *                               (indexMarks, en libs/tickets/verificationMarks.js). Su foto va junto a su orden.
+ *  @param {boolean}  lockMarked opcional. El toque que Client365 ya marcó no se corrige ni se quita (pedido del usuario,
+ *                               2026-11-29; rotationLocks.js): sin doble clic ni papelera, y lo dice al pasar el ratón
  *  @param {node}     children   lo que va justo debajo de la cabecera de columnas (en Mesas, la fila manual)
  */
-export default function RegisterTouchTable({ touches, managers, idOf = byId, onWrite, onDelete, emptyText = 'Todavía no hay toques en esta mesa', marks = null, children }) {
+export default function RegisterTouchTable({ touches, managers, idOf = byId, onWrite, onDelete, emptyText = 'Todavía no hay toques en esta mesa', marks = null, lockMarked = false, children }) {
 
     // groups = «los toques por gerente», con sus duraciones
     const groups = touchGroups(touches, managers, idOf);
@@ -121,14 +124,17 @@ export default function RegisterTouchTable({ touches, managers, idOf = byId, onW
                                 const id = idOf(touch);
                                 const recovered = touch.recovered === true;
 
-                                // write = «corregir esta hora», solo si el toque tiene id y la lista deja corregir
-                                const write = (field) => (id && onWrite ? (value) => onWrite(id, field, value) : undefined);
+                                // fixed = «Client365 ya marcó este toque»: queda como está (lockMarked)
+                                const fixed = lockMarked && Boolean(id && marks?.get(id)?.mark);
+
+                                // write = «corregir esta hora», solo si el toque tiene id, la lista deja corregir y no está fijo
+                                const write = (field) => (id && onWrite && !fixed ? (value) => onWrite(id, field, value) : undefined);
 
                                 return (
                                     <div
                                         key={touch.key}
-                                        className={`register-touch-grid register-touch-line ${recovered ? 'register-touch-line--recovered' : ''}`}
-                                        title={recovered ? 'Toque recuperado: se apuntó después, en Registros' : undefined}
+                                        className={`register-touch-grid register-touch-line ${recovered ? 'register-touch-line--recovered' : ''} ${fixed ? 'register-touch-line--fixed' : ''}`}
+                                        title={fixed ? VERIFIED_NOTE : recovered ? 'Toque recuperado: se apuntó después, en Registros' : undefined}
                                     >
                                         <span className={`register-touch-line__order ${marks?.get(id) ? 'register-touch-line__order--marked' : ''}`}>
                                             {index + 1}.º
@@ -146,7 +152,7 @@ export default function RegisterTouchTable({ touches, managers, idOf = byId, onW
                                         <span className={`register-touch-line__lasted ${lastedCell.look}`} title={lastedCell.why}>{lastedCell.text}</span>
 
                                         {
-                                            id && onDelete
+                                            id && onDelete && !fixed
                                                 ? (
                                                     <button type='button' className='register-touch-delete' onClick={() => onDelete(id)} aria-label={`Borrar el toque de las ${touch.hourTouch || 'sin hora'}`} title='Borrar este toque'>
                                                         <svg width='13' height='13' viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='2.2' strokeLinecap='round' strokeLinejoin='round' aria-hidden='true'>

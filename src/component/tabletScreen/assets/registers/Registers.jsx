@@ -51,7 +51,7 @@ import useTableView from '../../hook/useTableView.jsx';
  */
 export default function Registers({ session, establishment = session.establishment }) {
 
-    const { reading, tracking, store, savedRotations, linkedNovelties, verificationMarks, attention, cleaning, attentionOrigin, cleaningOrigin, clearRegister, reportDelay, shift, shiftLocked, toggleShift, dishTypes } = session;
+    const { reading, tracking, store, savedRotations, linkedNovelties, verificationMarks, justVerified, userId, attention, cleaning, attentionOrigin, cleaningOrigin, clearRegister, reportDelay, shift, shiftLocked, toggleShift, dishTypes } = session;
     const { saved, loadSaved, editNotice, editSaved, addSavedTouch, deleteSavedTouch, deleteSaved, addSavedProcess, isOwnSaved, addRecovered } = savedRotations;
 
     // managers = «los botones de los gerentes del local» (managers.js). Se arman una vez por local: un
@@ -187,6 +187,8 @@ export default function Registers({ session, establishment = session.establishme
                     dishTypes={dishTypes}
                     novelties={linkedNovelties}
                     verifications={verificationMarks?.byClient}
+                    userId={userId}
+                    justVerified={justVerified}
                 />
 
                 {/*  Lo que se está viendo: cuántas filas y en qué orden  */}

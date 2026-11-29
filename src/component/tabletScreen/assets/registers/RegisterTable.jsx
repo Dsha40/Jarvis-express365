@@ -66,7 +66,7 @@ import './registers.css';
  *  @param {string}   emptyText       qué decir si así no queda ninguna fila
  *  @param {function} onResetFilters  quitar la búsqueda y lo que se muestra (el botón de ese aviso)
  */
-function RegisterTable({ records, liveOrders, attentionLimit, cleaningLimit, attentionOrigin, cleaningOrigin, writeRecord, writeProcess, writeListOpen, addProcess, deleteProcess, clearRecord, closeRecord, addTouch, writeTouch, deleteTouch, onReportDelay, hasReading, readingError, censusing, censusReadings, censusLength, alreadyThere, managers, establishmentId, people, pendingIds, stale, dishTypes, novelties, verifications = null, rows, query = '', sort = 'arrival', filtering = false, emptyText = '', onResetFilters }) {
+function RegisterTable({ records, liveOrders, attentionLimit, cleaningLimit, attentionOrigin, cleaningOrigin, writeRecord, writeProcess, writeListOpen, addProcess, deleteProcess, clearRecord, closeRecord, addTouch, writeTouch, deleteTouch, onReportDelay, hasReading, readingError, censusing, censusReadings, censusLength, alreadyThere, managers, establishmentId, people, pendingIds, stale, dishTypes, novelties, verifications = null, userId = null, justVerified = null, rows, query = '', sort = 'arrival', filtering = false, emptyText = '', onResetFilters }) {
 
     // current = «las rotaciones de hoy, y las filas en blanco»: las de días anteriores van aparte, en su bloque
     const current = useMemo(() => (stale?.ids.size > 0 ? records.filter(record => !stale.ids.has(record.id)) : records), [records, stale]);
@@ -229,6 +229,8 @@ function RegisterTable({ records, liveOrders, attentionLimit, cleaningLimit, att
                             dishTypes={dishTypes}
                             novelties={novelties}
                             verification={verifications?.get(record.id) ?? null}
+                            userId={userId}
+                            justVerified={justVerified?.has(record.id) ?? false}
                         />
                     ))
                 }

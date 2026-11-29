@@ -51,6 +51,7 @@ export default function RegisterSavedTouches({ touches, managers, onEdit, onAdd,
                 onWrite={onEdit ? (id, field, value) => onEdit({ [field]: value }, id) : undefined}
                 onDelete={onDelete}
                 marks={marks}
+                lockMarked
                 emptyText={`Sin toques todavía${onAdd ? ': pulsa un gerente para apuntar uno' : ''}`}
             />
 

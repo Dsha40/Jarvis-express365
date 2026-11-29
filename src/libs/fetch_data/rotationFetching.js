@@ -27,7 +27,8 @@ import sessionAxios from './sessionAxios.js';
 // rotationError = «el error de una petición, con un mensaje que entienda el operador»
 // Recibe el error de axios, el mensaje para cuando nadie dijo nada útil ('No se pudo guardar…') y el de
 // un 409, que no quiere decir lo mismo al guardar que al corregir; devuelve un Error con `message`,
-// `status` y el original en `cause`.
+// `status`, el original en `cause` y, si la API la mandó, la rotación como la tiene ella en `rotation` (un 403 de
+// quien no la creó y un 423 de lo verificado la traen, para volver a ponerla en pantalla).
 function rotationError(error, fallback, conflict = 'Esta rotación ya estaba guardada') {
 
     // status = «el código HTTP»; sin respuesta (red caída, servidor apagado) es 0
@@ -43,7 +44,7 @@ function rotationError(error, fallback, conflict = 'Esta rotación ya estaba gua
         : status === 409 ? conflict
         : fromApi || (status === 404 ? 'El servidor todavía no tiene las rotaciones: falta actualizar la API' : fallback);
 
-    return Object.assign(new Error(message), { status, cause: error });
+    return Object.assign(new Error(message), { status, cause: error, rotation: error?.response?.data?.rotation ?? null });
 }
 
 
@@ -92,8 +93,8 @@ export const addRotationTouch = (id, touch) => {
 
 
 // addRotationProcess = «añadir un ticket a una rotación guardada» (POST /rotation/id=<id>/process)
-// Lo puede hacer cualquiera con sesión, pero no en una rotación ya verificada: la API responde 423 con el porqué, que
-// es el mensaje del error. Un 404 sin mensaje es una API todavía sin esa ruta. Resuelve con la rotación entera, ya con el ticket (y su _id). Rechaza con
+// Solo quien creó la rotación (pedido del usuario, 2026-11-29): a otro la API le responde 403 con el porqué, que es el
+// mensaje del error. En una ya verificada también se puede: los tickets no los fija la verificación. Un 404 sin mensaje es una API todavía sin esa ruta. Resuelve con la rotación entera, ya con el ticket (y su _id). Rechaza con
 // el error de rotationError.
 // Recibe: id, el _id de la rotación, y process, el ticket ({ ticketNumber, dishType, orderTaking, markedReadyOnTablet,
 // readyInTheKitchen, dishDelivery }).

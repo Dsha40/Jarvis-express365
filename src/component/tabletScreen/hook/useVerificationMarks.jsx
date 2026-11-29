@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getVerificationMarks } from '../../../libs/fetch_data/verificationFetching.js';
-import { indexMarks, indexMarksById, putVerification, keepSame } from '../../../libs/tickets/verificationMarks.js';
+import { indexMarks, indexMarksById, putVerification, keepSame, freshMarks } from '../../../libs/tickets/verificationMarks.js';
 import { localOperationalDay } from '../../../libs/date_time/operationalDay.js';
 import { onJarvisReconnect } from '../../../libs/socket/noveltyEvents.js';
 import { socketAppManager } from '../../../store/slices/socketio.js';
@@ -20,7 +20,12 @@ import useOperationalDay from './useOperationalDay.jsx';
  *
  *  VIVE EN LA SESIÓN (useTabletSession): un solo oyente y una sola petición para toda la tabla.
  *
+ *  LO QUE SE ACABA DE VERIFICAR (pedido del usuario, 2026-11-29): cada vez que llega una verificación por el socket, lo
+ *  que estrena marca —o la cambia— sale por 'onFresh' (freshMarks), para avisar y hacer destellar su fila. Solo lo que
+ *  llega en vivo: lo que trae la petición al abrir ya estaba verificado, y mientras va de camino no se avisa de nada.
+ *
  *  @param {string} establishmentId  el _id del local
+ *  @param {function} onFresh        opcional. (lo nuevo) => …: [{ clientId, mark, touches }] (freshMarks)
  *  @returns {{ byClient: Map, byId: Map }}  las marcas por rotación (libs/tickets/verificationMarks.js):
  *      byClient  para MESAS, por el id de Mesas (clientId) de la rotación y de cada toque (indexMarks)
  *      byId      para REGISTROS, por el _id de la API de la rotación y de cada toque (indexMarksById)
@@ -36,7 +41,7 @@ const RETRY_MS = 60_000;
 const marksEvent = (establishmentId) => `verification-marks:${establishmentId}`;
 
 
-export function useVerificationMarks(establishmentId) {
+export function useVerificationMarks(establishmentId, onFresh = null) {
 
     // day = «el día operativo de Mesas», con la hora de Windows: cambia solo a las 08:00
     const day = useOperationalDay(localOperationalDay);
@@ -51,6 +56,13 @@ export function useVerificationMarks(establishmentId) {
     const requestRef = useRef(0);
     const failedRef = useRef(false);
     const arrivedRef = useRef(null);
+
+    // listRef = «las verificaciones de ahora», para comparar con lo que llega (freshMarks); onFreshRef = «a quién se
+    // avisa», siempre el último. En refs: el oyente del socket no se vuelve a poner por ellas.
+    const listRef = useRef(verifications);
+    listRef.current = verifications;
+    const onFreshRef = useRef(onFresh);
+    onFreshRef.current = onFresh;
 
     // load = «pedir las marcas del día de este local»
     const load = useCallback(() => {
@@ -94,6 +106,11 @@ export function useVerificationMarks(establishmentId) {
         const event = marksEvent(establishmentId);
         const listener = (payload) => {
             if (arrivedRef.current) arrivedRef.current = [...arrivedRef.current, payload];
+            else {
+                const before = listRef.current.find(item => item.verification === payload?.verification) ?? null;
+                const fresh = freshMarks(before, payload);
+                if (fresh.length > 0) onFreshRef.current?.(fresh);
+            }
             setVerifications(current => putVerification(current, payload));
         };
         socketAppManager.on(event, listener);

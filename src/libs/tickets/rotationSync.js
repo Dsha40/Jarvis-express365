@@ -338,9 +338,11 @@ export function remoteAction({ local, entry, rotation, floor = -Infinity, hasBas
 // personName = «el nombre de una persona poblada por la API» ({ name, surName }), o ''
 export const personName = (person) => [person?.name, person?.surName].filter(Boolean).join(' ');
 
-// authorshipOf = «quién creó una rotación de la API y quién hizo su último cambio, y cuándo»
+// authorshipOf = «quién creó una rotación de la API y quién hizo su último cambio, y cuándo». `createdById` es el _id
+// de quien la creó: solo él la cambia (rotationLocks.js).
 export const authorshipOf = (rotation) => ({
     createdBy: personName(rotation?.createdBy),
+    createdById: rotation?.createdBy?._id ?? (typeof rotation?.createdBy === 'string' ? rotation.createdBy : null),
     updatedBy: personName(rotation?.updatedBy),
     changedAt: rotation?.clientUpdatedAt ?? rotation?.updatedAt ?? null,
 });

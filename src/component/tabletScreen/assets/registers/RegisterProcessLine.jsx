@@ -54,8 +54,8 @@ const durationBetween = (from, to) => (from && to ? getTimeReport(from, to).time
 
 /*  @param {object}   process  el proceso: { ticketNumber, dishType, orderTaking, markedReadyOnTablet, readyInTheKitchen, dishDelivery, edited… }
  *  @param {object}   live     lo que dice ahora mismo el seguimiento de ese pedido, o undefined
- *  @param {function} onWrite  anota (campo, valor)
- *  @param {function} onDelete borra este proceso
+ *  @param {function} onWrite  anota (campo, valor). Sin él, la línea solo se mira (la rotación es de otro)
+ *  @param {function} onDelete borra este proceso. Sin él, no sale la papelera
  *  @param {Array}    dishOptions     las opciones del tipo de plato: la carta del local o, sin ella, la lista de siempre (dishTypes.js)
  *  @param {string}   limit           lo que puede tardar su plato en cocina en el turno de la rotación, 'HH:MM:SS'; '' = sin tiempo
  *  @param {boolean}  waitingTooLong  sin listo en tablet todavía, y desde la toma de orden ya pasó 'limit' (useRotationLoop)
@@ -65,8 +65,8 @@ const durationBetween = (from, to) => (from && to ? getTimeReport(from, to).time
  */
 export default function RegisterProcessLine({ process, live, onWrite, onDelete, dishOptions = DISH_TYPES, limit = '', waitingTooLong = false, onReportPreparation, onReportEarlyMark, novelties }) {
 
-    // write = «anotar un dato de esta línea»
-    const write = (field) => (value) => onWrite(field, value);
+    // write = «anotar un dato de esta línea», o nada si solo se mira (sin 'onWrite': las celdas no se editan)
+    const write = (field) => (onWrite ? (value) => onWrite(field, value) : undefined);
 
     // stripe = «la raya de color de la izquierda»
     const stripe = ALARM_COLOR[live?.color];
@@ -133,7 +133,8 @@ export default function RegisterProcessLine({ process, live, onWrite, onDelete, 
                     data-row={`p:${process.id}`}
                     data-col='ticketNumber'
                     value={process.ticketNumber}
-                    onChange={event => write('ticketNumber')(event.target.value)}
+                    readOnly={!onWrite}
+                    onChange={event => write('ticketNumber')?.(event.target.value)}
                     placeholder='-'
                     aria-label='Número de ticket'
                 />
@@ -148,7 +149,8 @@ export default function RegisterProcessLine({ process, live, onWrite, onDelete, 
                     data-row={`p:${process.id}`}
                     data-col='dishType'
                     value={process.dishType}
-                    onChange={event => write('dishType')(event.target.value)}
+                    disabled={!onWrite}
+                    onChange={event => write('dishType')?.(event.target.value)}
                     title={process.dishType || undefined}
                     aria-label='Tipo de plato'
                 >
@@ -206,7 +208,7 @@ export default function RegisterProcessLine({ process, live, onWrite, onDelete, 
             {/*  Borrar el proceso: la papelera, en rojo (pedido del usuario: la ✕ gris no se veía ni se entendía).
                 El aspecto va en registers.css ('register-process-delete'): la regla global 'button {}' gana a Tailwind.  */}
             <WrapperCell>
-                <button
+                {onDelete && <button
                     type='button'
                     className='register-process-delete'
                     onClick={onDelete}
@@ -220,7 +222,7 @@ export default function RegisterProcessLine({ process, live, onWrite, onDelete, 
                         <path d='M10 11v5' />
                         <path d='M14 11v5' />
                     </svg>
-                </button>
+                </button>}
             </WrapperCell>
         </div>
     );

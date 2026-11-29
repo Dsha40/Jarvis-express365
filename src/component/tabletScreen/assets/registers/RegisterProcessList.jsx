@@ -41,8 +41,9 @@ const BRANCH_INDENT = 28;
  *  @param {function} onReportEarlyMark    pedir el de «Marcada antes de estar listo» de un proceso: (proceso). Lo usa la
  *                                  X de su bandera pirata si la invalidaron
  *  @param {Map}      novelties     opcional. Las novedades enlazadas, enteras (useLinkedNovelties): las de cada proceso
+ *  @param {boolean}  readOnly      opcional. La rotación es de otro: sus procesos solo se miran (rotationLocks.js)
  */
-export default function RegisterProcessList({ record, liveByKey, writeProcess, deleteProcess, widthOfManagers, dishTypes, shift, overdue, onReportPreparation, onReportEarlyMark, novelties }) {
+export default function RegisterProcessList({ record, liveByKey, writeProcess, deleteProcess, widthOfManagers, dishTypes, shift, overdue, onReportPreparation, onReportEarlyMark, novelties, readOnly = false }) {
     return (
         <div
             className='register-rotation__processes'
@@ -89,8 +90,8 @@ export default function RegisterProcessList({ record, liveByKey, writeProcess, d
                             onReportPreparation={() => onReportPreparation?.(process)}
                             onReportEarlyMark={onReportEarlyMark ? () => onReportEarlyMark(process) : undefined}
                             novelties={novelties}
-                            onWrite={(field, value) => writeProcess(record.id, process.id, field, value)}
-                            onDelete={() => deleteProcess(record.id, process.id)}
+                            onWrite={readOnly ? undefined : (field, value) => writeProcess(record.id, process.id, field, value)}
+                            onDelete={readOnly ? undefined : () => deleteProcess(record.id, process.id)}
                         />
                     ))
                 }

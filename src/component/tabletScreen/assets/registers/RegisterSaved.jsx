@@ -20,8 +20,9 @@ import RegisterSavedNew from './RegisterSavedNew.jsx';
  *  «Agregar rotación» abre encima de la lista una fila para anotar a mano la que no se guardó en su
  *  momento (RegisterSavedNew): se guarda como recuperada. Lo único que se recuerda aquí es si está abierta.
  *
- *  Al final de cada fila, una papelera para borrarla, SOLO en las que guardó quien usa la app (isOwn). «Añadir ticket»,
- *  al pie de sus procesos, en todas (salvo verificadas y pedidos para llevar).
+ *  Al final de cada fila, una papelera para borrarla, SOLO en las que guardó quien usa la app (isOwn). Cambiarla y
+ *  «Añadir ticket», también solo en las suyas (pedido del usuario, 2026-11-29; rotationLocks.js): de una verificada, ni
+ *  él su mesa, su Ocupa y los toques marcados.
  */
 
 
@@ -179,6 +180,7 @@ export default function RegisterSaved({ saved, establishmentName, attentionLimit
                                     onDeleteTouch={onDeleteTouch}
                                     onDelete={isOwn?.(rotation) ? onDelete : undefined}
                                     onAddProcess={onAddProcess}
+                                    mine={isOwn ? isOwn(rotation) : true}
                                     verification={verifications?.get(rotation._id) ?? null}
                                     managers={managers}
                                     dishOptions={dishOptions}

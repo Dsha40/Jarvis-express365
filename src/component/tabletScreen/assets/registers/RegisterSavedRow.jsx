@@ -13,7 +13,8 @@ import RegisterSavedProcesses from './RegisterSavedProcesses.jsx';
 import RegisterSavedTouches from './RegisterSavedTouches.jsx';
 import RegisterSavedChanges from './RegisterSavedChanges.jsx';
 import RegisterSavedVerification, { RegisterSavedVerificationDetail } from './RegisterSavedVerification.jsx';
-import { isVerified, VERIFIED_NOTE } from '../../../../libs/tickets/verificationMarks.js';
+import { isVerified } from '../../../../libs/tickets/verificationMarks.js';
+import { VERIFIED_FIELDS, VERIFIED_NOTE, ownerNote } from '../../../../libs/tickets/rotationLocks.js';
 
 
 /*  UNA ROTACIÓN GUARDADA, EN LA PESTAÑA «REGISTROS»
@@ -34,6 +35,10 @@ import { isVerified, VERIFIED_NOTE } from '../../../../libs/tickets/verification
  *  SE BORRA con la papelera del final, que solo sale si llega 'onDelete': en las que guardó quien usa la app.
  *  Preguntar antes es cosa de la sesión (deleteSaved), que es quien borra. Quien la guardó también le AÑADE TICKETS,
  *  al pie de su lista de procesos ('onAddProcess').
+ *
+ *  SOLO LA CAMBIA QUIEN LA CREÓ ('mine'; pedido del usuario, 2026-11-29; rotationLocks.js): las de otro se miran. Y de
+ *  una que Client365 ya verificó, ni él su mesa, su Ocupa y los toques que marcó; lo demás —1ra atención, Desocupa,
+ *  Limpieza, tickets y toques nuevos— sí. La API lo vuelve a mirar.
  *
  *  UN PEDIDO PARA LLEVAR (isTakeOut: su mesa es un '#ticket') no es una rotación: solo trae su proceso.
  *  Sus horas de mesa, sus dos tiempos y sus toques van tachados, como en la pestaña Mesas; los toques
@@ -100,9 +105,11 @@ const abandonedText = (abandoned) => {
  *  @param {Array}    managers        los botones de los gerentes del local, para la placa de cada toque
  *  @param {Array}    dishOptions     las opciones del tipo de plato de sus procesos (dishTypes.js)
  *  @param {object}   verification    opcional. Lo que dijo la verificación de turno de esta rotación (indexMarksById):
- *                                    va en la columna «Verificación», y si ya la marcó, la fila queda BLOQUEADA
+ *                                    va en la columna «Verificación», y si ya la marcó, su mesa, su Ocupa y los toques
+ *                                    marcados quedan fijos
+ *  @param {boolean}  mine            la creó quien usa la app: solo entonces se cambia
  */
-export default function RegisterSavedRow({ rotation, attentionLimit, cleaningLimit, onEdit, onAddTouch, onDeleteTouch, onDelete, onAddProcess, managers, dishOptions, verification = null }) {
+export default function RegisterSavedRow({ rotation, attentionLimit, cleaningLimit, onEdit, onAddTouch, onDeleteTouch, onDelete, onAddProcess, managers, dishOptions, verification = null, mine = true }) {
 
     // open = «qué lista está desplegada»: 'procesos', 'toques', 'cambios' o ninguna ('')
     const [open, setOpen] = useState('');
@@ -150,22 +157,30 @@ export default function RegisterSavedRow({ rotation, attentionLimit, cleaningLim
     const processCount = rotation.process?.length ?? 0;
     const touchCount = rotation.touch?.length ?? 0;
 
-    // locked = «la verificación de turno ya la marcó» (está o no está, en la 1 o en la 2): queda BLOQUEADA, nadie la
-    // corrige —ni su mesa, ni sus horas, ni sus tickets, ni sus toques— ni la borra (pedido del usuario, 2026-11-28; la
-    // API también lo rechaza con 423)
-    const locked = isVerified(verification);
+    // verified = «la verificación de turno ya la marcó» (está o no está, en la 1 o en la 2): su mesa, su Ocupa y los
+    // toques que marcó quedan fijos, y ya no se borra (pedido del usuario, 2026-11-29; antes, desde el 2026-11-28,
+    // quedaba entera. La API también lo rechaza con 423)
+    const verified = isVerified(verification);
+
+    // fixedNote = «por qué este dato no se cambia» ('' si se puede): de otro, ninguno; verificada, su mesa y su Ocupa
+    const fixedNote = (field) => (!mine ? ownerNote(fullName(rotation.createdBy)) : verified && VERIFIED_FIELDS.includes(field) ? VERIFIED_NOTE : '');
+
+    // locked = «la fila entera solo se mira»: es de otro
+    const locked = !mine;
 
     // takeOut = «es un pedido para llevar», que no es una rotación (isTakeOut)
-    // canAddTouches = «se le pueden apuntar toques»: el local tiene gerentes, no es un pedido para llevar y no está verificada
+    // canAddTouches = «se le pueden apuntar toques»: es suya, el local tiene gerentes y no es un pedido para llevar. En
+    // una verificada también: el toque nuevo no lo ha marcado nadie.
     const takeOut = isTakeOut(rotation);
-    const canAddTouches = managers.length > 0 && !takeOut && !locked;
+    const canAddTouches = mine && managers.length > 0 && !takeOut;
 
-    // canAddProcess = «se le pueden añadir tickets» (cualquiera, no solo quien la guardó): no es un pedido para llevar
-    // —que es un solo ticket— y no está verificada. Entonces su lista de procesos se abre también sin ninguno.
-    const canAddProcess = Boolean(onAddProcess) && !takeOut && !locked;
+    // canAddProcess = «se le pueden añadir tickets»: es suya y no es un pedido para llevar —que es un solo ticket—. En una
+    // verificada también: los tickets no los fija la verificación. Entonces su lista de procesos se abre también sin ninguno.
+    const canAddProcess = mine && Boolean(onAddProcess) && !takeOut;
 
-    // editSaved = «corregir lo guardado», o nada si está bloqueada
-    const editSaved = locked ? undefined : onEdit;
+    // editSaved = «corregir lo guardado» (sus procesos y sus toques), o nada si es de otro. Los toques marcados no se
+    // corrigen: lo mira su lista (lockMarked).
+    const editSaved = mine ? onEdit : undefined;
 
     // recovered = «se anotó a mano después, en Registros» (la propiedad 'recovered' de la API): la fila va
     // entera en gris ('register-saved-row--recovered', en registers.css). Sus celdas de datos se quedan sin el
@@ -173,8 +188,8 @@ export default function RegisterSavedRow({ rotation, attentionLimit, cleaningLim
     const recovered = rotation.recovered === true;
     const tintStyle = (column) => (recovered ? undefined : { backgroundColor: cellTint(column) });
 
-    // edit = «corregir un dato de la rotación»: nada si está bloqueada (los campos quedan de solo lectura)
-    const edit = (field) => (locked ? undefined : (value) => onEdit({ [field]: value }, rotation._id));
+    // edit = «corregir un dato de la rotación»: nada si no se puede (el campo queda de solo lectura)
+    const edit = (field) => (fixedNote(field) ? undefined : (value) => onEdit({ [field]: value }, rotation._id));
 
     // attention / cleaning = «las dos duraciones de la mesa», con si se pasaron de su límite
     const attention = rotation.hourFirstAttention ? getTimeReport(rotation.hourOccupies, rotation.hourFirstAttention, attentionLimit) : null;
@@ -211,9 +226,9 @@ export default function RegisterSavedRow({ rotation, attentionLimit, cleaningLim
                         : (
                             <div
                                 key={column.id}
-                                className={`register-saved-cell ${locked ? '' : 'register-saved-cell--edit'} ${column.id === 'tableNumber' ? 'text-[14px] font-bold' : ''} ${column.id === 'hourFirstAttention' && attentionLate ? 'text-jx-critico-texto font-bold' : ''}`}
+                                className={`register-saved-cell ${fixedNote(column.id) ? 'register-saved-cell--fixed' : 'register-saved-cell--edit'} ${column.id === 'tableNumber' ? 'text-[14px] font-bold' : ''} ${column.id === 'hourFirstAttention' && attentionLate ? 'text-jx-critico-texto font-bold' : ''}`}
                                 style={tintStyle(column)}
-                                title={locked ? VERIFIED_NOTE : column.id === 'tableNumber' ? 'Clic para corregir la mesa' : 'Doble clic para corregir la hora'}
+                                title={fixedNote(column.id) || (column.id === 'tableNumber' ? 'Clic para corregir la mesa' : 'Doble clic para corregir la hora')}
                             >
                                 {
                                     column.id === 'tableNumber'
@@ -295,7 +310,7 @@ export default function RegisterSavedRow({ rotation, attentionLimit, cleaningLim
             {/*  La papelera: solo en las que guardó quien usa la app (onDelete), y no en una ya verificada.  */}
             <div className='register-saved-cell register-saved-cell--cycle'>
                 {
-                    onDelete && !locked && (
+                    onDelete && !verified && (
                         <button
                             type='button'
                             className='register-touch-delete'
@@ -335,7 +350,7 @@ export default function RegisterSavedRow({ rotation, attentionLimit, cleaningLim
                                     managers={managers}
                                     onEdit={editSaved}
                                     onAdd={canAddTouches ? (manager) => onAddTouch?.(rotation._id, manager) : undefined}
-                                    onDelete={locked ? undefined : onDeleteTouch}
+                                    onDelete={mine ? onDeleteTouch : undefined}
                                     marks={verification?.touches ?? null}
                                 />
                             )

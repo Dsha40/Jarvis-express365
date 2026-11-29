@@ -151,6 +151,19 @@ function useRotationSync({ establishmentId, getRecords, apply, paused }) {
         });
     }, [learn]);
 
+    // force = «poner en Mesas la rotación TAL COMO la tiene la API», sin juntarla con lo de aquí: lo de aquí no valía
+    // (pedido del usuario, 2026-11-29). Es de otro (403), o tocaba lo que Client365 dejó fijo (423, o `held` en una
+    // subida que sí entró). Una que ya no está abierta, no.
+    const force = useCallback((rotation) => {
+        if (pausedRef.current || !rotation?.clientId) return;
+        remember(rotation);
+        if (rotation.status !== 'open') return;
+        const record = fromServerRotation(rotation);
+        learn(rotation);
+        knownRef.current.set(record.id, syncSignature(record));
+        applyRef.current(records => placeRemote(records, record));
+    }, [learn, remember]);
+
     // drop = «quitar de Mesas una rotación»: se guardó en otro equipo, o se quitó allí
     const drop = useCallback((recordId) => {
         if (pausedRef.current) return;
@@ -201,10 +214,13 @@ function useRotationSync({ establishmentId, getRecords, apply, paused }) {
                         forget(recordId);
                     }
                     else {
-                        const { outcome, rotation } = await syncRotation(entry.body);
+                        const { outcome, rotation, held } = await syncRotation(entry.body);
                         remember(rotation);
-                        //  Subió: eso es lo acordado con la API
-                        if ((outcome === 'create' || outcome === 'update') && rotation?.status === 'open') learn(rotation);
+                        //  Subió: eso es lo acordado con la API. Si dejó algo como estaba (lo verificado), manda la suya.
+                        if ((outcome === 'create' || outcome === 'update') && rotation?.status === 'open') {
+                            if (held) force(rotation);
+                            else learn(rotation);
+                        }
                         //  La API tenía una más nueva (de otro equipo): se junta con lo de aquí, y lo de aquí vuelve a subir
                         if (outcome === 'stale' && rotation?.status === 'open') adopt(rotation);
                         if (rotation?.status === 'closed') onClosedRef.current?.(rotation);
@@ -243,6 +259,14 @@ function useRotationSync({ establishmentId, getRecords, apply, paused }) {
 
                     saveOutbox(settle(outboxRef.current, recordId, entry.at));
 
+                    //  403 (es de otro) o 423 (lo verificado): vuelve tal como la tiene la API, y se dice por qué
+                    if ((failure.status === 403 || failure.status === 423) && failure.rotation) {
+                        force(failure.rotation);
+                        const table = failure.rotation.tableNumber ? `Mesa ${failure.rotation.tableNumber}: ` : '';
+                        setStatus(current => ({ ...current, message: `${table}${failure.message}` }));
+                        continue;
+                    }
+
                     //  409: ya está guardada, es de Registros. Una abierta que todavía estaba aquí sale de Mesas.
                     if (failure.status === 409) {
                         if (failure.rotation) remember(failure.rotation);
@@ -274,7 +298,7 @@ function useRotationSync({ establishmentId, getRecords, apply, paused }) {
         //  Lo que entró mientras se subía va en la siguiente vuelta
         if (Object.keys(outboxRef.current).length > 0) schedule();
         else setStatus(current => ({ ...current, state: 'idle' }));
-    }, [saveOutbox, remember, forget, adopt, drop, schedule, learn]);
+    }, [saveOutbox, remember, forget, adopt, drop, schedule, learn, force]);
 
     flushRef.current = flush;
 

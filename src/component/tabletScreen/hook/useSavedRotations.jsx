@@ -29,8 +29,9 @@ import { randomTouchFinish } from '../../../libs/date_time/touchFinish.js';
  *      2. CORREGIRLA     editSaved, addSavedTouch, deleteSavedTouch: primero en pantalla, luego en la API.
  *                        Lo que se AÑADE aquí —una rotación entera (addRecovered) o un toque— se anotó
  *                        después de que pasara, y va a la API con recovered: true.
- *                        AÑADIRLE TICKETS (addSavedProcess), cualquiera. BORRARLA (deleteSaved), preguntando
- *                        antes, solo quien la guardó (isOwnSaved, con el usuario de la sesión: userId). La API lo
+ *                        CAMBIARLA, AÑADIRLE TICKETS (addSavedProcess) y BORRARLA (deleteSaved, preguntando antes),
+ *                        solo quien la guardó (isOwnSaved, con el usuario de la sesión: useSessionUserId). De una ya
+ *                        verificada, ni él su mesa, su Ocupa y los toques marcados (rotationLocks.js). La API lo
  *                        vuelve a comprobar.
  *      3. LA PREGUNTA    acceptNewOrder, que se le da al registro (store.setOrderGuard) y que este llama
  *                        con cada pedido NUEVO de la IA: si su ticket ya está en la lista (findSavedTicket,
@@ -134,6 +135,16 @@ function storedUserId() {
     catch {
         return null;
     }
+}
+
+// useSessionUserId = «quién usa la app ahora», su _id. Sale de Redux (state.user), que cambia con «Cambiar de usuario» sin
+// recargar; en la flotante, que no monta Redux, de la copia del login que había al abrirla. Con él se sabe qué
+// rotaciones son suyas: solo esas se cambian, en Registros y en Mesas (rotationLocks.js).
+export function useSessionUserId() {
+    const reduxStore = useContext(ReactReduxContext)?.store ?? null;
+    const [sessionUserId] = useState(storedUserId);
+    const subscribeUser = useCallback((notify) => (reduxStore ? reduxStore.subscribe(notify) : () => {}), [reduxStore]);
+    return useSyncExternalStore(subscribeUser, () => (reduxStore ? reduxStore.getState().user?._id ?? null : sessionUserId));
 }
 
 // authorIdOf = «el _id de quien guardó la rotación»: 'createdBy' llega poblado (GET, socket) o como _id (POST)
@@ -286,16 +297,14 @@ function useSavedRotations({ establishmentName, store }) {
 
     //  BORRAR UNA ROTACIÓN GUARDADA: solo quien la guardó (pedido del usuario, 2026-11-28). La papelera solo sale en las
     //  suyas (isOwnSaved), y la API lo vuelve a comprobar: además no deja borrar una que Client365 ya verificó. Si la
-    //  API no la borra, vuelve a la lista con el porqué en el aviso, como una corrección fallida. AÑADIRLE TICKETS, en
-    //  cambio, lo puede cualquiera (addSavedProcess; pedido del usuario: «que se pueda agregar desde allí»).
+    //  API no la borra, vuelve a la lista con el porqué en el aviso, como una corrección fallida. CAMBIARLA Y AÑADIRLE
+    //  TICKETS, también solo quien la creó (pedido del usuario, 2026-11-29; antes, los tickets, cualquiera).
 
-    // userId = «quién usa la app ahora», su _id. Sale de Redux (state.user), que cambia con «Cambiar de usuario» sin
-    // recargar; en la flotante, que no monta Redux, de la copia del login que había al abrirla.
-    const [sessionUserId] = useState(storedUserId);
-    const subscribeUser = useCallback((notify) => (reduxStore ? reduxStore.subscribe(notify) : () => {}), [reduxStore]);
-    const userId = useSyncExternalStore(subscribeUser, () => (reduxStore ? reduxStore.getState().user?._id ?? null : sessionUserId));
+    // userId = «quién usa la app ahora», su _id (useSessionUserId)
+    const userId = useSessionUserId();
 
-    // isOwnSaved = «la guardó quien usa la app ahora»: solo entonces sale la papelera
+    // isOwnSaved = «la guardó quien usa la app ahora»: solo entonces sale la papelera y, desde el 2026-11-29, solo
+    // entonces se cambia (pedido del usuario; rotationLocks.js)
     const isOwnSaved = useCallback((rotation) => {
         const author = authorIdOf(rotation);
         return Boolean(userId && author) && String(author) === String(userId);
@@ -308,6 +317,11 @@ function useSavedRotations({ establishmentName, store }) {
         .then((updated) => {
             setSaved(current => putSaved(current, updated, 'put'));
             return updated;
+        })
+        .catch((error) => {
+            //  La API no lo dejó (403 de otro, 423): trae la rotación como está
+            if (error.rotation) setSaved(current => putSaved(current, error.rotation, 'put'));
+            throw error;
         }), []);
 
     // removeSaved = «borrar ya la rotación»: primero de pantalla y luego en la API

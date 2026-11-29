@@ -1,4 +1,5 @@
 import { localClock } from '../date_time/operationalDay.js';
+import { VERIFIED_NOTE } from './rotationLocks.js';
 
 
 /*  QUIÉN VERIFICÓ CADA ROTACIÓN Y CADA TOQUE DE MESAS
@@ -53,12 +54,13 @@ export const indexMarks = (verifications) => indexBy(verifications, item => item
 export const indexMarksById = (verifications) => indexBy(verifications, (item, kind) => item?.[kind]);
 
 
-// isVerified = «la verificación ya dijo algo de esta rotación» (está o no está, en la 1 o en la 2): en Registros queda
-// BLOQUEADA, no se corrige (pedido del usuario, 2026-11-28; la API también lo rechaza)
+// isVerified = «la verificación ya dijo algo de esta rotación» (está o no está, en la 1 o en la 2): su mesa, su Ocupa
+// y los toques que marcó quedan fijos, en Mesas y en Registros (rotationLocks.js; pedido del usuario, 2026-11-29; la
+// API también lo rechaza)
 export const isVerified = (entry) => Boolean(entry?.mark);
 
-// VERIFIED_NOTE = «por qué no se corrige», dicho al operador (la API responde lo mismo: VERIFIED_LOCK_MESSAGE)
-export const VERIFIED_NOTE = 'Verificada en Client365: ya no se puede corregir';
+// VERIFIED_NOTE = «por qué no se cambia lo verificado», dicho al operador (rotationLocks.js)
+export { VERIFIED_NOTE };
 
 // touchChangesOf = «qué cambió la verificación en los toques de una rotación»: { added, denied }, los _id (o ids de
 // Mesas) de los toques que recuperó del video y de los que dijo que no están
@@ -121,4 +123,69 @@ export function markTitle(entry) {
     const marks = [entry?.first, entry?.second].filter(Boolean);
     if (marks.length === 0) return '';
     return `Verificado en Client365 · ${marks.map(passText).join(' · ')}`;
+}
+
+
+//  ── LO QUE CLIENT365 ACABA DE VERIFICAR ───────────────────────────────────────────────
+//  Pedido del usuario (2026-11-29): cuando Client365 verifica una rotación que está en Mesas, que se vea en su fila y
+//  que llegue un aviso, con la foto de quien la verificó.
+
+// changedMark = «la marca que vale es nueva»: antes no había, o dice otra cosa
+const changedMark = (before, after) => {
+    const now = finalMark(after);
+    const then = finalMark(before);
+    return Boolean(now) && (!then || then.status !== now.status);
+};
+
+// freshMarks = «lo que acaba de verificar Client365»: la verificación que llega por el socket contra la que había (la
+// misma verificación, o null). Una entrada por rotación de Mesas (clientId) con algo nuevo:
+//   { clientId, mark, touches }   mark: la marca nueva de la rotación (null si no cambió); touches: las de sus toques
+export function freshMarks(before, after) {
+    const previous = new Map((before?.rotations ?? []).filter(item => item?.clientId).map(item => [String(item.clientId), item]));
+    const fresh = [];
+    for (const rotation of after?.rotations ?? []) {
+        if (!rotation?.clientId) continue;
+        const old = previous.get(String(rotation.clientId)) ?? null;
+        const oldTouches = new Map((old?.touches ?? []).filter(touch => touch?.clientId).map(touch => [String(touch.clientId), touch]));
+        const mark = changedMark(old, rotation) ? finalMark(rotation) : null;
+        const touches = (rotation.touches ?? [])
+            .filter(touch => touch?.clientId && changedMark(oldTouches.get(String(touch.clientId)), touch))
+            .map(finalMark);
+        if (mark || touches.length > 0) fresh.push({ clientId: String(rotation.clientId), mark, touches });
+    }
+    return fresh;
+}
+
+// countText = «cuántos toques, dicho»: '1 toque', '3 toques'
+const countText = (count) => `${count} ${count === 1 ? 'toque' : 'toques'}`;
+
+// freshNotice = «el aviso de lo que se acaba de verificar en una mesa», { title, body, person }:
+//   'Mesa 12 verificada' · 'Ana Pérez a las 13:47: está en el video · y 2 toques'
+//   'Mesa 12: 2 toques verificados' · 'Ana Pérez a las 13:47: 1 está en el video, 1 no está'
+// `person` es quien lo verificó (para su foto). Recibe una entrada de freshMarks y el número de mesa.
+export function freshNotice(item, tableNumber) {
+    const table = String(tableNumber ?? '').trim() || 'sin número';
+    const first = item.mark ?? item.touches[0] ?? null;
+    const person = first?.by ?? null;
+    const who = personName(person) || 'Alguien';
+    const time = first?.at ? ` a las ${localClock(first.at)}` : '';
+
+    if (item.mark) {
+        const verdict = item.mark.status === 'notFound' ? 'no está en el video' : 'está en el video';
+        const extra = item.touches.length > 0 ? ` · y ${countText(item.touches.length)}` : '';
+        return {
+            title: item.mark.status === 'notFound' ? `Mesa ${table}: no está en el video` : `Mesa ${table} verificada`,
+            body: `${who}${time}: ${verdict}${extra}`,
+            person,
+        };
+    }
+
+    const inVideo = item.touches.filter(mark => mark?.status !== 'notFound').length;
+    const outOfVideo = item.touches.length - inVideo;
+    const parts = [inVideo > 0 && `${inVideo} ${inVideo === 1 ? 'está' : 'están'} en el video`, outOfVideo > 0 && `${outOfVideo} no ${outOfVideo === 1 ? 'está' : 'están'}`].filter(Boolean);
+    return {
+        title: `Mesa ${table}: ${item.touches.length === 1 ? 'un toque verificado' : `${countText(item.touches.length)} verificados`}`,
+        body: `${who}${time}: ${parts.join(', ')}`,
+        person,
+    };
 }

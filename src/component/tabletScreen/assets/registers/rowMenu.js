@@ -1,5 +1,6 @@
 import { COLUMNS, PROCESS_COLUMNS } from './columns.js';
 import { getTimeReport } from '../../../../libs/date_time/calculate_time.js';
+import { VERIFIED_FIELDS } from '../../../../libs/tickets/rotationLocks.js';
 
 
 /*  LO QUE OFRECE EL CLIC DERECHO EN UNA FILA DE MESAS (propuesta «C · Barra rápida», elegida por el usuario)
@@ -104,6 +105,11 @@ const ticketName = (process) => (String(process.ticketNumber ?? '').trim() ? `Ti
  *  @returns {{ label, quick, items, footer }} lo que pinta ContextMenu, o null sin target
  */
 export function rowMenuOf({ target, record, facts, actions }) {
+    return lockMenu(baseMenuOf({ target, record, facts, actions }), target, facts.lock);
+}
+
+// baseMenuOf = «el menú según dónde se pulsó», sin mirar lo que no se puede cambiar (eso lo hace lockMenu)
+function baseMenuOf({ target, record, facts, actions }) {
     if (!target || !record) return null;
 
     // process = «el proceso de lo que se pulsó», si es de uno (y sigue existiendo)
@@ -284,6 +290,36 @@ function cellMenu({ target, record, process, facts, actions }) {
     ];
 
     return { label, quick, items, footer };
+}
+
+
+// CHANGES = «las opciones que cambian la rotación»: con la de otro, todas apagadas (pedido del usuario, 2026-11-29)
+const CHANGES = new Set([
+    'add-process', 'save', 'clear-row', 'edit', 'now', 'paste', 'clear', 'kitchen', 'delivery', 'delete-process',
+    'report-attention', 'report-cleaning', 'report-preparation', 'report-early-mark',
+]);
+
+// CELL_CHANGES = «las opciones que cambian una celda», apagadas también en la mesa y Ocupa de una verificada
+const CELL_CHANGES = new Set(['edit', 'now', 'paste', 'clear']);
+
+// lockMenu = «el menú, con lo que no se puede cambiar apagado y diciendo por qué» (rotationLocks.js): en la rotación
+// de otro, todo lo que la cambia; en una que Client365 ya verificó, limpiar la fila (se guarda con el disquete) y
+// tocar su mesa o su Ocupa. 'lock' es su candado (lockOf); sin él, o libre, el menú tal cual.
+function lockMenu(menu, target, lock) {
+    if (!menu || !lock || (lock.mine && !lock.verified && lock.touches.size === 0)) return menu;
+
+    const blockedWhy = (item) => {
+        if (!CHANGES.has(item.id)) return '';
+        if (!lock.mine) return lock.note;
+        if (item.id === 'clear-row') return 'Verificada en Client365: no se limpia, se guarda con el disquete';
+        const fixedCell = target?.kind === 'cell' && !target.processId && lock.verified && VERIFIED_FIELDS.includes(target.column);
+        return CELL_CHANGES.has(item.id) && fixedCell ? lock.note : '';
+    };
+    const guard = (item) => {
+        const why = blockedWhy(item);
+        return why ? { ...item, disabled: true, hint: why, note: undefined, confirm: undefined } : item;
+    };
+    return { ...menu, quick: menu.quick.map(guard), items: menu.items.map(guard) };
 }
 
 
