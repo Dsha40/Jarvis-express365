@@ -138,9 +138,13 @@ export default function RegisterSavedRow({ rotation, attentionLimit, cleaningLim
             if (hidden()) return;
             setOpen('');
         };
+        //  «Fuera» se mira con el CAMINO del clic tal como era al pulsar (composedPath), no con dónde está ahora lo
+        //  pulsado: React repinta antes de que el clic llegue aquí, y un botón que se cambia por otra cosa al pulsarlo
+        //  —«Añadir ticket» se cambia por su formulario— ya no está en la fila. Con contains(event.target), ese clic
+        //  contaba como de fuera y la lista se cerraba: «Añadir ticket» no hacía nada (pedido del usuario, 2026-11-30).
         const closeOnClickOutside = (event) => {
             if (hidden() || event.target.closest?.('[data-register-tabs]')) return;
-            if (!rowRef.current?.contains(event.target)) setOpen('');
+            if (rowRef.current && !event.composedPath().includes(rowRef.current)) setOpen('');
         };
 
         document.addEventListener('keydown', closeOnEscape);
