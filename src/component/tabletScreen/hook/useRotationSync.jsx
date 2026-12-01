@@ -259,6 +259,16 @@ function useRotationSync({ establishmentId, getRecords, apply, paused }) {
 
                     saveOutbox(settle(outboxRef.current, recordId, entry.at));
 
+                    //  410: alguien la eliminó de Mesas (aquí o en otro equipo) y la API ya no la crea otra vez
+                    //  (rotationremovals). Sale de aquí también: sin esto, este equipo la volvía a subir y reaparecía
+                    //  en la pantalla de quien la eliminó (reporte del usuario, 2026-12-01)
+                    if (failure.status === 410) {
+                        drop(recordId);
+                        const table = entry.body?.tableNumber ? `Mesa ${entry.body.tableNumber}: ` : '';
+                        setStatus(current => ({ ...current, message: `${table}${failure.message}` }));
+                        continue;
+                    }
+
                     //  403 (es de otro) o 423 (lo verificado): vuelve tal como la tiene la API, y se dice por qué
                     if ((failure.status === 403 || failure.status === 423) && failure.rotation) {
                         force(failure.rotation);
