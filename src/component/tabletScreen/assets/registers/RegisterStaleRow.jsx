@@ -31,20 +31,25 @@ const duration = (start, end) => (start && end ? getTimeReport(start, end).timeT
  *  @param {Array}    managers      los botones de los gerentes del local (managers.js): sin ninguno no hay columna
  *                                  de gerentes; con ellos, la lista de toques los ordena y les pone su placa
  *  @param {boolean}  showDay       el bloque tiene rotaciones de varios días: cada una dice el suyo
+ *  @param {string}   problem       por qué no se puede guardar en su día ('' si se puede): useStaleRotations.problemOf,
+ *                                  que a una verificada no le pide Ocupa. Sin él, la regla de siempre (staleSaveProblem)
+ *  @param {boolean}  verified      Client365 ya la verificó: no se elimina (la papelera lo dice), se guarda
  *  @param {boolean}  busy          se está guardando: las teclas se quedan quietas
  *  @param {function} onSave        guardarla
  *  @param {function} onBringToToday  traerla a hoy, para completarla: solo la que no se puede guardar (le falta la
  *                                  mesa o la hora de Ocupa). Va en el sitio del disquete, que en ella no sirve
  *  @param {function} onDelete      eliminarla
  */
-export default function RegisterStaleRow({ record, grid, managers = [], showDay, busy, onSave, onBringToToday, onDelete }) {
+export default function RegisterStaleRow({ record, grid, managers = [], showDay, problem: givenProblem, verified = false, busy, onSave, onBringToToday, onDelete }) {
 
     // touchesOpen = «su lista de toques está desplegada»: solo para mirarla
     const [touchesOpen, setTouchesOpen] = useState(false);
 
     const hasManagers = managers.length > 0;
     const takeOut = record.takeOut === true;
-    const problem = staleSaveProblem(record);
+    const problem = givenProblem ?? staleSaveProblem(record, { verified });
+    // withoutOccupies = «se guarda sin la hora de Ocupa»: verificada en Client365, a la que nadie se la puso
+    const withoutOccupies = verified && !takeOut && String(record.hourOccupies ?? '').trim() === '';
     const day = recordDay(record);
     const table = record.tableNumber || 'sin número';
 
@@ -61,11 +66,11 @@ export default function RegisterStaleRow({ record, grid, managers = [], showDay,
         ];
 
     return (
-        <div className='register-stale-row relative' style={grid} title={`Rotación del ${day ? dayText(day) : 'otro día'}: ${problem && onBringToToday ? 'le falta algo para guardarla; tráela a hoy para completarla, o elimínala' : 'no se puede modificar, solo guardar o eliminar'}`}>
+        <div className='register-stale-row relative' style={grid} title={`Rotación del ${day ? dayText(day) : 'otro día'}: ${problem && onBringToToday ? 'le falta algo para guardarla; tráela a hoy para completarla, o elimínala' : verified ? 'verificada en Client365: no se modifica ni se elimina, solo se guarda' : 'no se puede modificar, solo guardar o eliminar'}`}>
 
             {/*  La papelera, en el sitio del «+»  */}
             <WrapperCell classStyles='register-stale-row__cell cursor-default'>
-                <button type='button' className='register-stale-icon register-stale-icon--delete' onClick={() => onDelete(record)} disabled={busy} aria-label={`Eliminar la rotación de la mesa ${table}`} title='Eliminar esta rotación, sin guardarla'>
+                <button type='button' className='register-stale-icon register-stale-icon--delete' onClick={() => onDelete(record)} disabled={busy} aria-label={`Eliminar la rotación de la mesa ${table}`} title={verified ? 'Verificada en Client365: no se elimina, guárdala con el disquete' : 'Eliminar esta rotación, sin guardarla'}>
                     <svg width='13' height='13' viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='2.2' strokeLinecap='round' strokeLinejoin='round' aria-hidden='true'>
                         <path d='M3 6h18' />
                         <path d='M8 6V4h8v2' />
@@ -115,7 +120,7 @@ export default function RegisterStaleRow({ record, grid, managers = [], showDay,
                             </svg>
                         </button>
                     ) : (
-                        <button type='button' className='register-stale-icon register-stale-icon--save' onClick={() => onSave(record)} disabled={busy || Boolean(problem)} aria-label={`Guardar la rotación de la mesa ${table}`} title={problem || 'Guardar en Registros de su día, marcada como abandonada'}>
+                        <button type='button' className='register-stale-icon register-stale-icon--save' onClick={() => onSave(record)} disabled={busy || Boolean(problem)} aria-label={`Guardar la rotación de la mesa ${table}`} title={problem || (withoutOccupies ? 'Verificada en Client365: se guarda sin la hora de Ocupa, en Registros de su día, marcada como abandonada' : 'Guardar en Registros de su día, marcada como abandonada')}>
                             <svg width='13' height='13' viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='2.2' strokeLinecap='round' strokeLinejoin='round' aria-hidden='true'>
                                 <path d='M5 3h11l3 3v15H5z' />
                                 <path d='M8 3v5h7V3' />

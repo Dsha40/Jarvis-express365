@@ -20,7 +20,7 @@ import SaveRecordButton from './SaveRecordButton.jsx';
 import VerifierMark from './VerifierMark.jsx';
 import { missingForPreparation, isPreparationLate } from './PreparationAlert.jsx';
 import { authorshipTitle } from '../../../../libs/tickets/rotationSync.js';
-import { lockOf, canChange, fixedFor, FREE } from '../../../../libs/tickets/rotationLocks.js';
+import { lockOf, canChange, fixedFor, isProtected, FREE } from '../../../../libs/tickets/rotationLocks.js';
 import { SHIFTS } from '../../../../libs/tickets/tableRecords.js';
 import { isFinished } from '../../../../libs/tickets/tableView.js';
 import { linkedNoveltiesOf, withNoveltyStatus, isApproved, isRejected, RECORD_FIELDS, PROCESS_FIELDS } from '../../../../libs/tickets/linkedNovelties.js';
@@ -268,7 +268,9 @@ function RegisterRecordRow({ record, liveByKey, attentionLimit, cleaningLimit, a
 
     // saveOne = «guardar esta rotación», el disquete. Primero valida: sin número de mesa o sin la hora
     // de Ocupa no se guarda, y se dice qué falta. Si es la mesa, el cursor va a su celda, como con el «+».
-    // Un pedido para llevar no tiene Ocupa, así que a ese solo se le pide la mesa (su '#ticket').
+    // Un pedido para llevar no tiene Ocupa, así que a ese solo se le pide la mesa (su '#ticket'). Una que Client365 ya
+    // verificó tampoco la necesita (pedido del usuario, 2026-12-01): no se puede limpiar de Mesas y, si es la rotación la
+    // verificada, su Ocupa no se puede escribir; sin esto se quedaba atascada para siempre.
     // Luego la CIERRA (closeRecord), optimista: la fila se limpia ya y el cierre sube por la cola, también sin
     // internet (se sube al volver). Cuando la API la guarda, entra en Registros; si no la acepta, vuelve a su fila.
     const saveOne = () => {
@@ -276,7 +278,7 @@ function RegisterRecordRow({ record, liveByKey, attentionLimit, cleaningLimit, a
         // missing = «lo que falta para poder guardar»
         const missing = [
             noTable && 'el número de mesa',
-            !takeOut && String(record.hourOccupies ?? '').trim() === '' && 'la hora de Ocupa',
+            !takeOut && !isProtected(lock) && String(record.hourOccupies ?? '').trim() === '' && 'la hora de Ocupa',
         ].filter(Boolean);
 
         if (missing.length > 0) {

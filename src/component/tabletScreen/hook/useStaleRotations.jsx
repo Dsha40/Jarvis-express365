@@ -18,12 +18,21 @@ import { isStaleRecord, recordDay, staleSaveProblem, dayText, daysBetween } from
  *                 completarla (pedido del usuario, 2026-11-20: «no quisiera perderlas»). Antes solo se podía eliminar.
  *      eliminar   su fila de Mesas queda en blanco, sin guardarse. Se pregunta antes: no se puede deshacer.
  *
+ *  LAS QUE CLIENT365 YA VERIFICÓ (isVerified) no se eliminan: lo verificado queda (la API también lo niega). Antes la
+ *  papelera no hacía nada y no decía por qué; ahora lo dice. Y como su Ocupa tampoco se puede escribir, se GUARDAN
+ *  aunque les falte (staleSaveProblem con `verified`; pedido del usuario, 2026-12-01): esa es su salida.
+ *
  *  Se pregunta con el BoxModal de la aplicación; en la ventana flotante, que no monta Redux, con window.confirm.
  */
 
 
 // plural = «una o varias rotaciones»
 const plural = (count) => (count === 1 ? 'la rotación' : `las ${count} rotaciones`);
+
+// verifiedNotice = «por qué no se eliminaron», dicho al operador
+const verifiedNotice = (count) => (count === 1
+    ? 'Una está verificada en Client365: no se elimina, guárdala con el disquete'
+    : `${count} están verificadas en Client365: no se eliminan, guárdalas con el disquete`);
 
 
 /*  @param {Array}    records          las rotaciones de Mesas (store.records)
@@ -32,10 +41,14 @@ const plural = (count) => (count === 1 ? 'la rotación' : `las ${count} rotacion
  *  @param {function} closeRecord      guardarla, como el disquete (store.closeRecord): false si no se pudo
  *  @param {function} clearRecord      dejar una fila en blanco (store.clearRecord)
  *  @param {function} bringToToday     traer a hoy una que no se puede guardar (store.bringToToday)
+ *  @param {function} isVerified       Client365 ya marcó algo de ella (store.isVerifiedRecord)
  */
-export default function useStaleRotations({ records, today, establishmentId, closeRecord, clearRecord, bringToToday }) {
+export default function useStaleRotations({ records, today, establishmentId, closeRecord, clearRecord, bringToToday, isVerified = () => false }) {
 
     const reduxStore = useContext(ReactReduxContext)?.store ?? null;
+
+    // problemOf = «por qué no se puede guardar en su día», o '': a una verificada no se le pide Ocupa
+    const problemOf = useCallback((record) => staleSaveProblem(record, { verified: isVerified(record) }), [isVerified]);
 
     // stale = «las rotaciones de días anteriores», en el orden de Mesas; ids, para apartarlas de la tabla
     const stale = useMemo(() => records.filter(record => isStaleRecord(record, today)), [records, today]);
@@ -65,7 +78,7 @@ export default function useStaleRotations({ records, today, establishmentId, clo
     const save = useCallback((list) => {
         if (!establishmentId) return setNotice('Elige primero el local');
 
-        const savable = list.filter(record => !staleSaveProblem(record));
+        const savable = list.filter(record => !problemOf(record));
         const skipped = list.length - savable.length;
         const failed = savable.filter(record => !closeRecord(record)).length;
 
@@ -73,20 +86,20 @@ export default function useStaleRotations({ records, today, establishmentId, clo
             failed > 0 ? `${failed === 1 ? 'Una no se pudo guardar' : `${failed} no se pudieron guardar`}: falta el local` : '',
             skipped > 0 ? `${skipped === 1 ? 'Una no se pudo guardar' : `${skipped} no se pudieron guardar`}: les falta la mesa o la hora de Ocupa. Tráelas a hoy para completarlas` : '',
         ].filter(Boolean).join(' · '));
-    }, [establishmentId, closeRecord]);
+    }, [establishmentId, closeRecord, problemOf]);
 
     // bringOne = «traer a hoy una rotación que no se puede guardar en su día», para completarla. A una que sí se puede
     // guardar no: se guarda en su día, que es donde pasó.
     const bringOne = useCallback((record) => {
-        if (!bringToToday || !staleSaveProblem(record)) return;
+        if (!bringToToday || !problemOf(record)) return;
         setNotice('');
         bringToToday(record.id);
-    }, [bringToToday]);
+    }, [bringToToday, problemOf]);
 
-    // remove = «quitar estas rotaciones de Mesas, sin guardarlas»
+    // remove = «quitar estas rotaciones de Mesas, sin guardarlas». Las verificadas se quedan, y se dice por qué
     const remove = useCallback((list) => {
-        setNotice('');
-        for (const record of list) clearRecord(record.id);
+        const kept = list.filter(record => clearRecord(record.id) === false).length;
+        setNotice(kept > 0 ? verifiedNotice(kept) : '');
     }, [clearRecord]);
 
 
@@ -105,13 +118,18 @@ export default function useStaleRotations({ records, today, establishmentId, clo
 
     // deleteOne / deleteAll = «eliminar una / todas», preguntando antes
     const deleteOne = useCallback((record) => {
+        // Una verificada no se elimina: se dice ya, sin preguntar algo que luego no se va a hacer
+        if (isVerified(record)) {
+            setNotice(`Mesa ${record.tableNumber || 'sin número'}: verificada en Client365, no se elimina. Guárdala con el disquete`);
+            return;
+        }
         ask(
             'Eliminar una rotación de otro día',
             `Se elimina de Mesas la rotación de la mesa ${record.tableNumber || 'sin número'} del ${dayText(recordDay(record))}, sin guardarse.\n\nNo se puede deshacer.`,
             'Eliminar',
             () => remove([record]),
         );
-    }, [ask, remove]);
+    }, [ask, remove, isVerified]);
     const deleteAll = useCallback(() => {
         if (stale.length === 0) return;
         ask(
@@ -124,7 +142,7 @@ export default function useStaleRotations({ records, today, establishmentId, clo
 
 
     return useMemo(
-        () => ({ records: stale, ids, days, today, busy, notice, saveOne, saveAll, bringOne, deleteOne, deleteAll }),
-        [stale, ids, days, today, busy, notice, saveOne, saveAll, bringOne, deleteOne, deleteAll]
+        () => ({ records: stale, ids, days, today, busy, notice, saveOne, saveAll, bringOne, deleteOne, deleteAll, problemOf, isVerified }),
+        [stale, ids, days, today, busy, notice, saveOne, saveAll, bringOne, deleteOne, deleteAll, problemOf, isVerified]
     );
 }

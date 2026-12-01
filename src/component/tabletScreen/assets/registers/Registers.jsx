@@ -76,7 +76,7 @@ export default function Registers({ session, establishment = session.establishme
     // stale = «las rotaciones de Mesas de días operativos anteriores»: bloqueadas, arriba y aparte, solo para guardarlas
     // o eliminarlas (useStaleRotations; la tabla las pinta en RegisterStaleBlock). 'today' cambia solo a las 08:00.
     const today = useOperationalDay(localOperationalDay);
-    const stale = useStaleRotations({ records: store.records, today, establishmentId, closeRecord: store.closeRecord, clearRecord: store.clearRecord, bringToToday: store.bringToToday });
+    const stale = useStaleRotations({ records: store.records, today, establishmentId, closeRecord: store.closeRecord, clearRecord: store.clearRecord, bringToToday: store.bringToToday, isVerified: store.isVerifiedRecord });
     const addRecoveredHere = useCallback((fields) => addRecovered(fields, establishmentId), [addRecovered, establishmentId]);
 
     // tableView = «qué filas de Mesas se ven y en qué orden»: lo buscado, lo que se muestra y el orden de la barra de

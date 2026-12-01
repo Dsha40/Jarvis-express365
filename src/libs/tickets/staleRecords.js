@@ -33,10 +33,15 @@ export const isStaleRecord = (record, today) => {
 // staleSaveProblem = «por qué no se puede guardar», o '' si se puede: lo mismo que pide el disquete de una fila
 // normal (RegisterRecordRow, saveOne). Como la rotación está bloqueada, lo que falte no se puede escribir en ella:
 // se trae a hoy para completarla (useStaleRotations, bringOne), o se elimina.
-export const staleSaveProblem = (record) => {
+//
+// UNA QUE CLIENT365 YA VERIFICÓ (`verified`) se guarda aunque le falte la hora de Ocupa (pedido del usuario,
+// 2026-12-01): no se puede eliminar de Mesas (lo verificado queda; la API también lo niega) y su Ocupa no se puede
+// escribir, así que sin esto se quedaba atascada para siempre —ni guardarla, ni completarla, ni quitarla—. Va a
+// Registros de su día, marcada como abandonada. El número de mesa sí lo sigue pidiendo.
+export const staleSaveProblem = (record, { verified = false } = {}) => {
     const missing = [
         String(record.tableNumber ?? '').trim() === '' && 'el número de mesa',
-        record.takeOut !== true && String(record.hourOccupies ?? '').trim() === '' && 'la hora de Ocupa',
+        record.takeOut !== true && !verified && String(record.hourOccupies ?? '').trim() === '' && 'la hora de Ocupa',
     ].filter(Boolean);
 
     return missing.length > 0 ? `Le falta ${missing.join(' y ')}: no se puede guardar en su día` : '';

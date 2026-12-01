@@ -52,6 +52,7 @@ import { onReportedDelay } from '../../../libs/tickets/reportedDelay.js';
 //   deleteProcess(recordId, processId)               borra un proceso de una rotación
 //   clearRecord(recordId)                            deja la rotación en blanco, en su sitio (ya guardada en la API).
 //                                                    false si no se puede quitar: es de otro, o ya verificada
+//   isVerifiedRecord(record)                         Client365 ya marcó algo de ella: no se quita, y se guarda sin Ocupa
 //   closeRecord(record)                              el disquete: la cierra en la API por la cola y la fila se limpia ya
 //   sync                                             { status, people, pendingIds }: cómo va la subida y quién creó y
 //                                                    cambió cada rotación (useRotationSync)
@@ -225,6 +226,13 @@ function useRegisterStore({ establishmentId, orders, simulating, shift, dishType
         return true;
     }, [blankRecord, lockFor]);
 
+    // isVerifiedRecord = «Client365 ya marcó algo de esta rotación» (isProtected): no se puede quitar de Mesas, y por
+    // eso se puede guardar aunque le falte la hora de Ocupa (staleSaveProblem; pedido del usuario, 2026-12-01)
+    const isVerifiedRecord = useCallback((record) => {
+        const lock = record ? lockFor(record) : null;
+        return Boolean(lock) && isProtected(lock);
+    }, [lockFor]);
+
 
     //  4. EN VIVO: lo que cambia aquí se sube, y lo que suben otros equipos del local entra (useRotationSync).
     //     'apply' es el mismo commit: lo que llega de fuera se pinta y se guarda en el equipo como lo escrito aquí.
@@ -305,7 +313,7 @@ function useRegisterStore({ establishmentId, orders, simulating, shift, dishType
 
 
     return {
-        records, writeRecord, writeProcess, writeListOpen, addProcess, deleteProcess, clearRecord, closeRecord,
+        records, writeRecord, writeProcess, writeListOpen, addProcess, deleteProcess, clearRecord, closeRecord, isVerifiedRecord,
         addTouch, writeTouch, deleteTouch, bringToToday, clear, setOrderGuard, reapplyOrders: applyOrders,
         sync: { status: sync.status, people: sync.people, pendingIds: sync.pendingIds },
         setOnClosed: sync.setOnClosed,

@@ -1,6 +1,6 @@
 import RegisterStaleRow from './RegisterStaleRow.jsx';
 import LockIcon from './LockIcon.jsx';
-import { dayText, shortDayText, staleSaveProblem } from '../../../../libs/tickets/staleRecords.js';
+import { dayText, shortDayText } from '../../../../libs/tickets/staleRecords.js';
 
 
 /*  LAS PENDIENTES DE DÍAS ANTERIORES, APARTE (propuesta «B», elegida por el usuario)
@@ -30,8 +30,9 @@ export default function RegisterStaleBlock({ stale, grid, managers = [] }) {
     const all = count === 1 ? 'la rotación' : `las ${count}`;
     const from = days.length === 1 ? `Del ${dayText(days[0])}` : `De ${days.map(shortDayText).join(', ')}`;
 
-    // unsavable = «cuántas no se pueden guardar en su día» (les falta la mesa o la hora de Ocupa): esas se traen a hoy
-    const unsavable = stale.bringOne ? records.filter(record => staleSaveProblem(record)).length : 0;
+    // unsavable = «cuántas no se pueden guardar en su día» (les falta la mesa o la hora de Ocupa): esas se traen a hoy.
+    // A una verificada en Client365 no se le pide Ocupa (stale.problemOf): esa se guarda
+    const unsavable = stale.bringOne ? records.filter(record => stale.problemOf(record)).length : 0;
 
     return (
         <section className='register-stale' aria-label='Rotaciones de días anteriores sin guardar'>
@@ -62,6 +63,8 @@ export default function RegisterStaleBlock({ stale, grid, managers = [] }) {
                         grid={grid}
                         managers={managers}
                         showDay={days.length > 1}
+                        problem={stale.problemOf(record)}
+                        verified={stale.isVerified(record)}
                         busy={busy}
                         onSave={stale.saveOne}
                         onBringToToday={stale.bringOne}
