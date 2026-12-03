@@ -39,6 +39,14 @@ Si no hay ninguna tarjeta con su cabecera entera, responde: []`;
 const TRUE_WORDS = ['true', 'si', 'sí', 'yes', 'listo', '1'];
 
 
+// MAX_TABLE_DIGITS = «las cifras que puede tener, como mucho, una mesa que manda el servidor»
+// En el local no hay mesas de más de tres cifras: cuando el servidor manda una ('1234', 'B5353'), es una lectura
+// falsa (regla del usuario, 2026-12-03). Se descarta el TICKET ENTERO, no solo la mesa: si la mesa salió mal, el
+// número de pedido de esa misma lectura tampoco es de fiar (pedido del usuario, el mismo día). Solo vale para lo
+// que llega del servidor; esMesaDeVerdad, que también usan los registros guardados, sigue aceptando hasta cuatro.
+const MAX_TABLE_DIGITS = 3;
+
+
 
 // cleanText = «limpiar texto»
 // Pasa cualquier valor a texto, sin espacios a los lados. null y undefined dan ''.
@@ -184,6 +192,24 @@ function cleanDishList(value) {
 
 
 
+// withoutFalseTable = «sin la mesa falsa»
+// Recibe: fields (los campos de readTicketFields). Devuelve: los mismos campos, con la mesa vacía si tiene más
+// cifras de MAX_TABLE_DIGITS, y la que se ignoró en 'falseTable': con ella, cleanTicket descarta el ticket entero y
+// lo explica en el registro.
+// Se mira al final, después de los dos formatos, porque la cabecera del formato anterior ('Table 5353 #81 3:04')
+// trae la mesa por su cuenta, sin pasar por cleanTableNumber.
+const withoutFalseTable = (fields) => {
+
+    // digits = «las cifras de la mesa»: '5353' → 4, 'B7' → 1
+    const digits = (fields.tableNumber.match(/\d/g) ?? []).length;
+
+    if (digits <= MAX_TABLE_DIGITS) return fields;
+
+    return { ...fields, tableNumber: '', falseTable: fields.tableNumber };
+}
+
+
+
 // isScreenLabel = «es un rótulo de la pantalla»
 // FIRE, HOLD, ENTREE, TAKE OUT… son palabras que pinta la pantalla: nunca son una mesa.
 const isScreenLabel = (value) => {
@@ -195,7 +221,8 @@ const isScreenLabel = (value) => {
 // readTicketFields = «leer los campos del ticket»
 // Saca el número de ticket, la mesa y el cronómetro de un objeto del modelo, venga en el formato que venga.
 // Recibe: object (uno de los objetos del array).
-// Devuelve: { ticketNumber, tableNumber, timer, canal }, cada uno '' si no se leyó.
+// Devuelve: { ticketNumber, tableNumber, timer, canal }, cada uno '' si no se leyó; y falseTable si se ignoró
+//           una mesa de más de MAX_TABLE_DIGITS cifras (ver withoutFalseTable).
 function readTicketFields(object) {
 
     // 1. el formato de hoy: los campos sueltos
@@ -209,7 +236,7 @@ function readTicketFields(object) {
 
     // header = «la cabecera transcrita»: solo viene en el formato ANTERIOR ("Table 53 #118 3:04")
     const header = leerCabecera(object.cabecera);
-    if (header === null) return fields;
+    if (header === null) return withoutFalseTable(fields);
 
     // 2. el formato anterior: manda la cabecera, y los campos sueltos solo rellenan lo que le falte
     if (header.ticket !== '') fields.ticketNumber = cleanTicketNumber(header.ticket);
@@ -217,7 +244,7 @@ function readTicketFields(object) {
     if (header.tiempo !== '') fields.timer = cleanTimer(header.tiempo);
     fields.canal = header.canal;
 
-    return fields;
+    return withoutFalseTable(fields);
 }
 
 
@@ -238,7 +265,12 @@ function cleanTicket(object) {
     // fields = «los campos leídos»
     const fields = readTicketFields(object);
 
-    // 3. sin ticket ni mesa no hay a quién apuntarle nada
+    // 3. una mesa de más de MAX_TABLE_DIGITS cifras es una lectura falsa, y con ella el ticket entero
+    if (fields.falseTable) {
+        return { valid: false, reason: `la mesa «${fields.falseTable}» tiene más de ${MAX_TABLE_DIGITS} cifras: es una lectura falsa y el pedido tampoco se acepta` };
+    }
+
+    // 4. sin ticket ni mesa no hay a quién apuntarle nada
     if (fields.ticketNumber === '' && fields.tableNumber === '') {
         if (isScreenLabel(object.mesa)) {
             return { valid: false, reason: 'es un rótulo de la pantalla (FIRE, ENTREE…), no una mesa' };
@@ -247,12 +279,12 @@ function cleanTicket(object) {
         return { valid: false, reason: 'no trae ni mesa ni número de ticket' };
     }
 
-    // 4. sin cronómetro no es la cabecera de un ticket: toda tarjeta lleva uno y ningún producto lo tiene
+    // 5. sin cronómetro no es la cabecera de un ticket: toda tarjeta lleva uno y ningún producto lo tiene
     if (fields.timer === '') {
         return { valid: false, reason: 'no trae cronómetro: no es la cabecera de un ticket' };
     }
 
-    // 5. sin mesa, en su lugar va el ticket con su '#' (regla del usuario), y no cuenta como mesa fiable
+    // 6. sin mesa, en su lugar va el ticket con su '#' (regla del usuario), y no cuenta como mesa fiable
     // hasTable = «tiene mesa»
     const hasTable = fields.tableNumber !== '';
 
