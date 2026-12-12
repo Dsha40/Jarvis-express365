@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import './ConfigIA.css';
-import { normalizeBaseUrl, readAiSettings, saveAiSettings, clearAiSettings, maskApiKey } from '../../../libs/inference/aiSettings.js';
+import { DEFAULT_AI_URL, normalizeBaseUrl, readAiSettings, saveAiSettings, clearAiSettings, maskApiKey } from '../../../libs/inference/aiSettings.js';
 import { checkAiServer } from '../../../libs/inference/aiServer.js';
 import { useModelosAlAbrir } from './useModelosAlAbrir.js';
 
@@ -49,8 +49,8 @@ import { useModelosAlAbrir } from './useModelosAlAbrir.js';
 
 
 // URL_PLACEHOLDER = «el ejemplo de dirección»
-// La base, SIN '/api/v1': esa parte la pone sola la aplicación al llamar.
-const URL_PLACEHOLDER = 'http://192.168.1.50:1235';
+// Muestra la dirección base por defecto (VITE_AI_URL), o un ejemplo local si no hay ninguna configurada.
+const URL_PLACEHOLDER = DEFAULT_AI_URL || 'http://192.168.1.50:1235';
 
 // KEY_WORDS = «lo que parece una clave y no una dirección»
 // Un 'sk-' o una tirada larga de letras y números seguidos. En la dirección de un servidor no hay
@@ -393,7 +393,12 @@ function ConfigIA() {
         setModelsFrom('');
         clearTypedKey();
         setEditingKey(true);
-        setNotice({ kind: 'info', text: 'borrados: en este equipo ya no queda ni la dirección, ni la clave, ni el modelo' });
+        setNotice({
+            kind: 'info',
+            text: emptySettings.url
+                ? `borrados los ajustes de este equipo: se restauró la dirección base (${emptySettings.url})`
+                : 'borrados: en este equipo ya no queda ni la dirección, ni la clave, ni el modelo'
+        });
     };
 
 

@@ -7,9 +7,9 @@
 //   clearAiSettings         los borra y avisa igual
 //   subscribeToAiSettings   avisa cuando cambian, aquí y en las otras ventanas
 //
-// Antes la dirección venía de VITE_AI_URL, que se hornea al construir: en la aplicación
-// instalada del restaurante nadie podía cambiarla sin volver a compilar. Desde el menú de
-// Opciones, sí. Aquí se guardan las tres cosas que se eligen en ese menú.
+// La dirección base por defecto viene de VITE_AI_URL (en el .env), para que cualquier equipo nuevo
+// abra ya apuntando al servidor de lectura sin tener que escribirla a mano. Desde el menú de
+// Opciones se puede cambiar en cada equipo cuando haga falta, sin volver a compilar.
 //
 // EL MODELO ES OPCIONAL, y vacío no es un olvido: vacío significa «el que elija el servidor»,
 // que es lo que hacía la aplicación antes de que se pudiera elegir. Se guarda por NOMBRE y no
@@ -38,9 +38,8 @@ const AI_SETTINGS_KEY = 'ia:servidor';
 // que escribió. Para esa se emite este, a mano, desde saveAiSettings y clearAiSettings.
 const AI_SETTINGS_EVENT = 'ia:servidor-cambiado';
 
-// EMPTY_SETTINGS = «los ajustes vacíos»
-// readAiSettings devuelve una COPIA de esto cuando no hay nada: quien la reciba puede tocarla.
-const EMPTY_SETTINGS = { url: '', apiKey: '', model: '' };
+// FALLBACK_AI_URL = «la dirección base de respaldo si el .env del equipo que compila no define VITE_AI_URL»
+const FALLBACK_AI_URL = 'https://72.68.60.141:1234/tickets/v1';
 
 // ANY_PROTOCOL_WORDS = «el protocolo del principio, sea el que sea»
 // Pide al menos una barra detrás de los dos puntos, y por eso NO se lleva por delante el puerto
@@ -138,6 +137,18 @@ function normalizeBaseUrl(text) {
 
 
 
+// DEFAULT_AI_URL = «la dirección por defecto del servidor de IA (VITE_AI_URL en el .env)»
+// En Node (las pruebas) import.meta.env no existe: el ?. evita que lance. Si VITE_AI_URL se define
+// vacía ('') en el .env se respeta; si no está definida, cae en FALLBACK_AI_URL.
+const ENV_AI_URL = import.meta.env?.VITE_AI_URL;
+const DEFAULT_AI_URL = normalizeBaseUrl(ENV_AI_URL !== undefined ? ENV_AI_URL : FALLBACK_AI_URL);
+
+// DEFAULT_SETTINGS = «los ajustes iniciales cuando este equipo no tiene nada guardado»
+// readAiSettings devuelve una COPIA de esto cuando no hay nada en localStorage: quien la reciba puede tocarla.
+const DEFAULT_SETTINGS = { url: DEFAULT_AI_URL, apiKey: '', model: '' };
+
+
+
 // maskApiKey = «tapar la clave»
 // PURA. Para poder enseñar en Opciones que hay una clave guardada SIN volver a enseñarla.
 // NUNCA devuelve la clave entera: ni el texto devuelto es la clave, ni la lleva dentro.
@@ -196,7 +207,7 @@ function readAiSettings() {
     try {
         // saved = «lo guardado, tal cual»
         const saved = localStorage.getItem(AI_SETTINGS_KEY);
-        if (!saved) return { ...EMPTY_SETTINGS };
+        if (!saved) return { ...DEFAULT_SETTINGS };
 
         // settings = «los ajustes»
         const settings = JSON.parse(saved);
@@ -210,7 +221,7 @@ function readAiSettings() {
     catch (error) {
         // Ventana privada, almacenamiento bloqueado o un texto roto a mano. No se apunta en la
         // consola: esto se lee en cada pintado y llenaría la consola de lo mismo.
-        return { ...EMPTY_SETTINGS };
+        return { ...DEFAULT_SETTINGS };
     }
 }
 
@@ -275,14 +286,13 @@ function saveAiSettings({ url, apiKey, model } = {}) {
 
 
 
-// clearAiSettings = «borrar los ajustes de la IA»
-// Se van los dos a la vez: una clave sin dirección no sirve de nada, y es lo que espera quien le
-// da al botón de borrar («que no quede nada de esto en este equipo»).
-// Devuelve: los ajustes vacíos, para dejar los campos en blanco sin volver a leer.
+// clearAiSettings = «borrar los ajustes guardados en este equipo»
+// Quita lo guardado en localStorage (dirección propia, clave y modelo) y deja otra vez los ajustes
+// iniciales (con la dirección por defecto de VITE_AI_URL, si la hay).
+// Devuelve: los ajustes iniciales, para actualizar los campos en pantalla sin volver a leer.
 function clearAiSettings() {
     try {
-        // Borrar algo que estaba sí dispara el 'storage' de las otras ventanas. Y borrar cuando no
-        // había nada no cambia nada, que es justo lo que las otras ventanas ya tienen: sin dirección.
+        // Borrar algo que estaba sí dispara el 'storage' de las otras ventanas.
         localStorage.removeItem(AI_SETTINGS_KEY);
     }
     catch (error) {
@@ -291,7 +301,7 @@ function clearAiSettings() {
 
     notifySettingsChange();
 
-    return { ...EMPTY_SETTINGS };
+    return { ...DEFAULT_SETTINGS };
 }
 
 
@@ -331,4 +341,4 @@ function subscribeToAiSettings(listener) {
 
 
 
-export { AI_SETTINGS_KEY, normalizeBaseUrl, maskApiKey, readAiSettings, saveAiSettings, clearAiSettings, subscribeToAiSettings };
+export { AI_SETTINGS_KEY, DEFAULT_AI_URL, normalizeBaseUrl, maskApiKey, readAiSettings, saveAiSettings, clearAiSettings, subscribeToAiSettings };
