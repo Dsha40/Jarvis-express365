@@ -2,6 +2,8 @@ import { useState, useEffect, useMemo } from 'react';
 import { getCurrentTime } from '../../cells/GridCells.jsx';
 import { crearResolutorDeTipo } from '../../../libs/tickets/tipoDePlato.js';
 import { createEmptyGrid, clearGrid, updateProcessGrid, getGridRows, getCensusState } from '../../../libs/inference/processGrid.js';
+import { validateReadingAgainstFloorPlan } from '../../../libs/inference/readingGuard.js';
+import { applyPixelSignals } from '../../../libs/tracking/cardReconcile.js';
 
 
 
@@ -21,7 +23,7 @@ import { createEmptyGrid, clearGrid, updateProcessGrid, getGridRows, getCensusSt
 //   censusReadings  cuántas lecturas lleva el censo…
 //   censusLength    …y cuántas dura
 //   alreadyThere    las tarjetas que apartó el censo (un Set con sus claves)
-function useProcessTracking({ tickets, tabletTime, resetKey, dishes, fromReading = false }) {
+function useProcessTracking({ tickets, tabletTime, resetKey, dishes, fromReading = false, cards = null, floorPlanTables = null }) {
 
     // resolveType = «resolver el tipo de plato». Monta un índice de búsqueda: se crea una vez por carta.
     const resolveType = useMemo(() => crearResolutorDeTipo(dishes), [dishes]);
@@ -37,18 +39,32 @@ function useProcessTracking({ tickets, tabletTime, resetKey, dishes, fromReading
     }, [resetKey]);
 
 
-    // 2. STEP 6 · llega una lectura: updateProcessGrid la analiza, la compara y actualiza el seguimiento.
+    // 2. STEP 6 · llega una lectura: valida contra el croquis, actualiza la parrilla y aplica señales de píxeles.
     //    'resolveType' está en las dependencias a propósito: cuando la carta termina de cargar esto vuelve
     //    a pasar con la MISMA lectura, y updateProcessGrid solo rellena los tipos que quedaron en blanco.
     useEffect(() => {
+        const guardedTickets = validateReadingAgainstFloorPlan(tickets, floorPlanTables);
+
         // reading = «la lectura»
-        const reading = { tickets: tickets, hora: tabletTime, leida: fromReading };
+        const reading = { tickets: guardedTickets, hora: tabletTime, leida: fromReading };
 
         // context = «el contexto»: lo que no sale de la lectura
         const context = { resolveType: resolveType, deviceTime: getCurrentTime() };
 
-        setGrid(currentGrid => updateProcessGrid(currentGrid, reading, context));
-    }, [tickets, tabletTime, resolveType, fromReading]);
+        setGrid((currentGrid) => {
+            const updatedGrid = updateProcessGrid(currentGrid, reading, context);
+            if (!cards?.trackerRef?.current) return updatedGrid;
+            return applyPixelSignals(updatedGrid, cards.trackerRef.current, cards.events);
+        });
+    }, [tickets, tabletTime, resolveType, fromReading, floorPlanTables]);
+
+
+    // 2b. Señales en vivo del rastreador de píxeles (2 capturas/s): sella 'listoTablet' al segundo exacto
+    //     cuando Toast marca todas las palomitas verdes o la tarjeta desaparece, sin esperar al modelo.
+    useEffect(() => {
+        if (!cards?.trackerRef?.current || !cards.events?.length) return;
+        setGrid(currentGrid => applyPixelSignals(currentGrid, cards.trackerRef.current, cards.events));
+    }, [cards?.events]);
 
 
     // 3. Lo que se publica

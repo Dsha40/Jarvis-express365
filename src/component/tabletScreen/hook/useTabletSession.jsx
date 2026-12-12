@@ -21,6 +21,8 @@ import { useImageDrag } from './useImageDrag.jsx';
 import { limitesDelLocal } from '../../../libs/limites/limitesDelLocal.js';
 import { useTimeServices } from './useTimeServices.jsx';
 import { useDishes } from './useDishes.jsx';
+import { useFloorPlan } from './useFloorPlan.jsx';
+import { extractFloorPlanTables } from '../../../libs/inference/readingGuard.js';
 import { createDishTypes } from '../../../libs/tickets/dishTypes.js';
 import { catalogoDelLocal } from '../../../libs/tickets/catalogoDePlatos.js';
 import { useShiftSchedule } from './useShiftSchedule.jsx';
@@ -173,6 +175,10 @@ function useTabletSession({ onReportDelay, establishmentName, attentionLimit } =
     // cuando cambia, se lleva por delante lo que esté siguiendo ahora.
     const [clears, setClears] = useState(0);
 
+    //  Croquis del local: si existe, sirve para validar mesas reales y exigir más lecturas a mesas desconocidas
+    const floorPlan = useFloorPlan(establishment?._id, Boolean(establishment?._id));
+    const floorPlanTables = useMemo(() => extractFloorPlanTables(floorPlan.plan), [floorPlan.plan]);
+
     //  Por aquí entra en el registro TODO lo que lee la IA. Saca el tipo de plato de la carta del local.
     //
     //  Empieza de cero al cambiar de local, al limpiar el registro y al pasar de la tablet de verdad a
@@ -184,6 +190,8 @@ function useTabletSession({ onReportDelay, establishmentName, attentionLimit } =
         resetKey: `${establishment?._id ?? ''}:${clears}:${tablet.simulated}`,
         dishes: establishment?.dishes,
         fromReading: reading.fromReading,
+        cards,
+        floorPlanTables,
     });
 
     //  LO QUE CLIENT365 ACABA DE VERIFICAR de lo que hay en Mesas (pedido del usuario, 2026-11-29): la fila destella y

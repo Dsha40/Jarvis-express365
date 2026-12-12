@@ -5,6 +5,7 @@
 import { toDataUrl } from './tabletImage.js';
 import { requestInference } from './aiServer.js';
 import { parseModelResponse } from './modelResponse.js';
+import { annotateScreenCards } from './setOfMark.js';
 import { TIPO } from '../tickets/registroDeInferencia.js';
 
 
@@ -255,9 +256,13 @@ async function runInferenceOnce(params) {
     const note = params.note ?? (() => {});
 
     try {
-        // STEP 2 · la captura entera, como data URL
+        // STEP 2 · la captura entera, como data URL (opcionalmente numerada con Set-of-Mark sobre las tarjetas)
+        const prepared = params.useSetOfMark && params.screen
+            ? await annotateScreenCards(capture.blob, params.screen)
+            : { blob: capture.blob, marks: [] };
+
         // image = «la captura, como data URL»
-        const image = await toDataUrl(capture.blob);
+        const image = await toDataUrl(prepared.blob);
 
         // imageKB = «lo que pesa la captura, en KB»
         const imageKB = Math.round(image.length / 1024);
@@ -276,6 +281,7 @@ async function runInferenceOnce(params) {
 
             model: server.model,
             reasoningOff: server.reasoningOff,
+            structuredOutput: Boolean(server.structuredOutput),
             //  Sin 'prompt': las instrucciones las pone la pasarela del servidor. El porqué, y qué
             //  pasa si la dirección no apunta a ella, están en requestInference (aiServer.js).
             image,
@@ -332,6 +338,8 @@ async function runInferenceOnce(params) {
             discarded: parsed.discarded,
             text,
             imageKB,
+            schemaFallback: Boolean(response.schemaFallback),
+            marks: prepared.marks,
         });
     }
     catch (error) {

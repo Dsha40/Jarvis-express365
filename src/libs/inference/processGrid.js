@@ -1,5 +1,6 @@
 import { aSegundosDeCronometro, aTexto, bandaPorEspera } from '../tickets/cronometro.js';
 import { cursoDeTarjeta, esMesaDeVerdad } from '../tickets/claveDeTicket.js';
+import { isTimerCoherent } from './readingGuard.js';
 
 
 // DE DÓNDE SALE CADA HORA DE LA PARRILLA DE PROCESOS
@@ -134,6 +135,14 @@ function createEmptyRow(clave) {
         // el reloj de la tablet, en segundos, cuando se disparó tras una pausa (null = nunca estuvo en pausa).
         // Con él, cada lectura se mide desde que se disparó y no desde la toma de orden (ver timedFromFire).
         disparadaEn: null,
+
+        // último reloj de la tablet (en segundos) que registró un cronómetro válido, para validar coherencia
+        ultimoRelojSegundos: null,
+
+        // enlace opcional con la tarjeta física seguida por píxeles (cardTracker.js / cardReconcile.js)
+        pixelCardId: null,
+        pixelAppearedAt: '',
+        listoPorPixeles: false,
     };
 }
 
@@ -728,14 +737,26 @@ function voteOrderTime(row, ticket, tabletTime) {
     // Cronómetro ilegible: ni se inventa nada ni se borra lo que ya había.
     if (waitSeconds === null) return row;
 
+    // clockSeconds = «el reloj de la tablet, en segundos». 0 = no se entiende (y las 00:00:00 en punto): no se vota.
+    const clockSeconds = getClockSeconds(tabletTime);
+
+    // Coherencia del cronómetro: si dio un salto imposible respecto a la lectura anterior, no corrompe la fila
+    const coherent = isTimerCoherent({
+        previousSeconds: row.segundosDeVida,
+        nextSeconds: waitSeconds,
+        previousClock: row.ultimoRelojSegundos,
+        currentClock: clockSeconds || null,
+        alreadyReady: Boolean(row.listoTablet),
+    });
+    if (!coherent) return row;
+
     // newRow = «la fila nueva»: una copia, para no tocar la que llega
     const newRow = { ...row };
 
     newRow.segundosDeVida = waitSeconds;
     newRow.tiempoDeVida = aTexto(waitSeconds);
+    if (clockSeconds) newRow.ultimoRelojSegundos = clockSeconds;
 
-    // clockSeconds = «el reloj de la tablet, en segundos». 0 = no se entiende (y las 00:00:00 en punto): no se vota.
-    const clockSeconds = getClockSeconds(tabletTime);
     if (!clockSeconds) return newRow;
 
     // vote = «el voto de esta lectura». Con signo y sin ajustar la medianoche: negativo = de ayer.
@@ -965,8 +986,8 @@ function updateProcessGrid(grid, reading, context) {
         //  EL SEGUNDO NIVEL: llegados aquí, esta lectura no ha casado con ninguna fila ni por su
         //  clave ni por su hora. Una FUERTE funda fila; una floja (sin mesa ni rótulo) también, pero
         //  marcada: tiene que verse WEAK_SIGHTINGS_TO_CONFIRM veces antes de pintarse.
-        // foundsWeak = «esta lectura floja va a fundar una fila nueva»
-        const foundsWeak = !newGrid.rows.has(clave) && !isStrongReading(ticket);
+        // foundsWeak = «esta lectura floja va a fundar una fila nueva» (sin mesa ni rótulo, o mesa fuera del croquis)
+        const foundsWeak = !newGrid.rows.has(clave) && (!isStrongReading(ticket) || ticket?.mesaDesconocida === true);
 
         //  Pero ni floja funda sin número de ticket ni cronómetro legible: esa fila no mediría nada.
         if (foundsWeak && (String(ticket?.ticket ?? '').trim() === '' || aSegundosDeCronometro(ticket?.tiempo) === null)) continue;

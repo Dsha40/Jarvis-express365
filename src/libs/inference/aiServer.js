@@ -53,6 +53,34 @@ const NO_MODEL_ERROR = 'el servidor de IA no tiene ningún modelo de lenguaje: d
 // Son las suyas, tal cual: «Model unloaded by user or API request.» y «Cannot find model of instance reference…».
 const MODEL_UNLOADED_WORDS = /model.*unloaded|cannot find model/i;
 
+// SCHEMA_UNSUPPORTED_WORDS = «palabras con las que un servidor rechaza response_format / json_schema»
+const SCHEMA_UNSUPPORTED_WORDS = /response_format|json_schema|extra_forbidden|unrecognized|unsupported.*schema|unknown.*field/i;
+
+// TICKETS_RESPONSE_SCHEMA = «esquema JSON estricto para la lectura de tarjetas de Toast»
+// Compatible con LM Studio, vLLM y pasarelas OpenAI-compatible que admiten response_format json_schema.
+const TICKETS_RESPONSE_SCHEMA = {
+    type: 'json_schema',
+    json_schema: {
+        name: 'toast_tickets',
+        strict: true,
+        schema: {
+            type: 'array',
+            items: {
+                type: 'object',
+                properties: {
+                    ticket: { type: 'string' },
+                    mesa: { type: 'string' },
+                    tiempo: { type: 'string' },
+                    tipo: { type: 'string' },
+                    listo: { type: 'boolean' },
+                },
+                required: ['ticket', 'mesa', 'tiempo', 'tipo', 'listo'],
+                additionalProperties: false,
+            },
+        },
+    },
+};
+
 
 
 // getModelList = «la lista cruda de modelos, venga en la forma que venga»
@@ -707,7 +735,7 @@ async function checkAiServer({ baseUrl, apiKey, preferred, signal } = {}) {
 //             error: 'texto en español', seconds, status, detail: { code, message, data } }
 // Con 'model-rejected', 'network' o 'cors', quien llama vuelve a hacer checkAiServer antes de la siguiente.
 // Con 'auth' o 'no-url' no: hasta que el usuario no cambie los ajustes, volver a preguntar no arregla nada.
-async function requestInference({ baseUrl, apiKey, model, reasoningOff, prompt, image, timeoutMs, signal } = {}) {
+async function requestInference({ baseUrl, apiKey, model, reasoningOff, structuredOutput = false, prompt, image, timeoutMs, signal } = {}) {
 
     // 1. Sin dirección no hay a quién mandársela
     if (!baseUrl) {
@@ -730,6 +758,10 @@ async function requestInference({ baseUrl, apiKey, model, reasoningOff, prompt, 
      *  el 2026-10-12, qwen3-vl-32b-instruct contestó 400 «does not expose reasoning configuration» a
      *  cada lectura. checkAiServer mira en la lista de modelos si el elegido lo admite (reasoningOff);
      *  si no lo dice, no se manda, y un modelo sin razonamiento no piensa de todos modos.
+     *
+     *  SALIDA ESTRUCTURADA (structuredOutput): cuando está activa, se adjunta TICKETS_RESPONSE_SCHEMA en
+     *  'response_format'. Si el servidor o pasarela devuelve 400 rechazando ese campo, se reintenta UNA vez
+     *  sin 'response_format' y se devuelve schemaFallback: true para no insistir más en esa sesión.
      *
      *  EL TEXTO SOLO VA SI SE PIDE, Y LA VENTANA YA NO LO PIDE.
      *
@@ -758,23 +790,37 @@ async function requestInference({ baseUrl, apiKey, model, reasoningOff, prompt, 
     };
 
     if (reasoningOff) body.reasoning = 'off';
+    if (structuredOutput) body.response_format = TICKETS_RESPONSE_SCHEMA;
+
+    // sendBody = «enviar el cuerpo al servidor y devolver la respuesta normalizada»
+    const sendBody = async (payload, schemaFallback = false) => {
+        const response = await axios.post(chatUrl, payload, { timeout: timeoutMs, signal, headers: getAuthHeaders(apiKey) });
+        const seconds = (Date.now() - startTime) / 1000;
+        const text = getOutputText(response.data);
+        return { ok: true, text, seconds, status: response.status, stats: getInferenceStats(response.data), schemaFallback };
+    };
 
     try {
         // 3. Sale la imagen, con la clave si la hay. SIEMPRE con tiempo máximo: una conexión colgada
         //    dejaría el bucle parado para siempre.
-        // response = «la respuesta del servidor»
-        const response = await axios.post(chatUrl, body, { timeout: timeoutMs, signal, headers: getAuthHeaders(apiKey) });
-
-        // seconds = «los segundos que tardó el modelo»
-        const seconds = (Date.now() - startTime) / 1000;
-
-        // 4. Vuelve su texto
-        // text = «el texto que contestó el modelo»
-        const text = getOutputText(response.data);
-
-        return { ok: true, text, seconds, status: response.status, stats: getInferenceStats(response.data) };
+        return await sendBody(body, false);
     }
     catch (error) {
+        //  Si el servidor rechazó response_format con 400, se reintenta UNA sola vez sin esquema
+        const rejectedSchema = structuredOutput
+            && error?.response?.status === 400
+            && SCHEMA_UNSUPPORTED_WORDS.test(String(getServerMessage(error)));
+        if (rejectedSchema && !signal?.aborted) {
+            const plainBody = { ...body };
+            delete plainBody.response_format;
+            try {
+                return await sendBody(plainBody, true);
+            }
+            catch (retryError) {
+                error = retryError;
+            }
+        }
+
         // seconds = «los segundos que tardó en fallar» (sin contar la sonda de CORS)
         const seconds = (Date.now() - startTime) / 1000;
 
@@ -809,4 +855,4 @@ async function requestInference({ baseUrl, apiKey, model, reasoningOff, prompt, 
 
 
 
-export { chooseModel, getTimeoutMs, checkAiServer, requestInference };
+export { chooseModel, getTimeoutMs, checkAiServer, requestInference, TICKETS_RESPONSE_SCHEMA };

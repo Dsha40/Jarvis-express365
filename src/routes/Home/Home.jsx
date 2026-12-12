@@ -203,8 +203,12 @@ export default function Home() {
 
 
 
-    const handdlerClickSeleted = useCallback((e) => {
-        const localSelect = localSelector.filter(local => local._id === e.target.value);
+    const handdlerClickSeleted = useCallback((event) => {
+        const localSelect = localSelector.filter(local => local._id === event.target.value);
+        if (localSelect.length === 0) {
+            dispatch(setEstablishment(null));
+            return;
+        }
         getEstablishmentByIdFull(localSelect[0]._id)
             .then(response => {
                 localStorage.setItem('local_appExpress', JSON.stringify(localSelect));
@@ -214,7 +218,7 @@ export default function Home() {
             .catch(error => {
                 console.log(error);
             })
-    }, [localSelector]);
+    }, [localSelector, dispatch]);
 
 
 
@@ -325,7 +329,17 @@ export default function Home() {
                                             }
                                         </select>
 
-                                        <img className='local-img ' src={selectEstablishment && selectEstablishment?.img?.data ? arrayBufferToBase64(selectEstablishment.img.data.data, 'image/png') : imgDefault} alt="" />
+                                        <img
+                                            className='local-img '
+                                            src={
+                                                selectEstablishment?.image
+                                                || (selectEstablishment?.img?.data?.data ? arrayBufferToBase64(selectEstablishment.img.data.data, 'image/png') : imgDefault)
+                                            }
+                                            alt={selectEstablishment?.name || ''}
+                                            onError={(event) => {
+                                                if (event.currentTarget.src !== imgDefault) event.currentTarget.src = imgDefault;
+                                            }}
+                                        />
 
                                         <button className='local-btn-closeWindow' disabled={selectEstablishment ? false : true} onClick={enter} >Next</button>
                                     </div>

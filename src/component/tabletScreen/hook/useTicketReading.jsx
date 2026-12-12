@@ -3,6 +3,8 @@ import { registroDeInferencia } from '../../../libs/tickets/registroDeInferencia
 import { getTimeoutMs } from '../../../libs/inference/aiServer.js';
 import { runInferenceOnce, startInferenceLoop } from '../../../libs/inference/inferenceLoop.js';
 import { updateScreenTickets } from '../../../libs/inference/screenTickets.js';
+import { shouldSkipInference } from '../../../libs/tracking/screenDiff.js';
+import { filterByTrackerConsensus } from '../../../libs/inference/readingGuard.js';
 
 
 /*  LA LECTURA DE TICKETS: EL BUCLE DE INFERENCIA
@@ -155,6 +157,13 @@ function useTicketReading({ tablet, ai, cards = null }) {
     // lastReadCaptureRef = «la última captura que leyó el bucle», para saber si la que hay ya se leyó.
     const lastReadCaptureRef = useRef(null);
 
+    // lastSentScreenRef / lastSentAtRef = «última pantalla enviada al modelo y cuándo» (diff visual previo)
+    const lastSentScreenRef = useRef(null);
+    const lastSentAtRef = useRef(0);
+
+    // schemaUnsupportedRef = «el servidor actual rechazó response_format json_schema»: no insistir en esta sesión
+    const schemaUnsupportedRef = useRef(false);
+
 
 
     // isTabletSilent = «¿la tablet dejó de mandar capturas?»
@@ -215,6 +224,19 @@ function useTicketReading({ tablet, ai, cards = null }) {
         //  Releer sin fin la misma foto gastaría el servidor de IA en el pasado: la vuelta es fallida, y el fallo sube.
         if (isTabletSilent(capture)) return reportSilentTablet(capture, server.model);
 
+        //  Diff visual previo: si las tarjetas detectadas por píxeles son idénticas a la última enviada
+        //  (y no venció el tiempo máximo de respaldo), se ahorra la llamada al modelo.
+        const currentScreen = cards?.screenOf?.(capture) ?? null;
+        if (shouldSkipInference({
+            previousScreen: lastSentScreenRef.current,
+            currentScreen,
+            lastSentAt: lastSentAtRef.current,
+            now: Date.now(),
+        })) {
+            lastReadCaptureRef.current = capture;
+            return { ok: true, skipped: true };
+        }
+
         lastReadCaptureRef.current = capture;
 
         // controller = «el cancelador de esta vuelta»: desconectar, pausar la IA o cambiar los ajustes la abortan
@@ -236,7 +258,14 @@ function useTicketReading({ tablet, ai, cards = null }) {
         // result = «el resultado de la vuelta»: { ok, time, model, seconds, tickets, discarded, error, cause }
         const result = await runInferenceOnce({
             capture: capture,
-            server: { baseUrl: settings.url, apiKey: settings.apiKey, model: server.model, reasoningOff: server.reasoningOff },
+            server: {
+                baseUrl: settings.url,
+                apiKey: settings.apiKey,
+                model: server.model,
+                reasoningOff: server.reasoningOff,
+                structuredOutput: !schemaUnsupportedRef.current,
+            },
+            screen: currentScreen,
             timeoutMs: AI_TIMEOUT_MS,
             signal: controller.signal,
             note: note,
@@ -266,9 +295,20 @@ function useTicketReading({ tablet, ai, cards = null }) {
         setLastError(null);
         ai.clearRejections();
 
-        //  STEP 5 · los tickets de esta lectura pasan a ser los de la pantalla
+        if (result.schemaFallback) schemaUnsupportedRef.current = true;
+        if (currentScreen) {
+            lastSentScreenRef.current = currentScreen;
+            lastSentAtRef.current = Date.now();
+        }
+
+        //  STEP 5 · consenso con píxeles y actualización de los tickets en pantalla
+        const consensusTickets = filterByTrackerConsensus(
+            result.tickets,
+            currentScreen,
+            cards?.trackerRef?.current ?? null,
+        );
         // screen = «la pantalla, ya leída»: { byKey: Map nuevo, all: todos sus tickets }
-        const screen = updateScreenTickets(screenTicketsRef.current, result.tickets);
+        const screen = updateScreenTickets(screenTicketsRef.current, consensusTickets);
         screenTicketsRef.current = screen.byKey;
 
         //  HACIA EL STEP 6. Aquí solo se ENTREGA: quien analiza, compara y sigue cada pedido es
@@ -320,6 +360,9 @@ function useTicketReading({ tablet, ai, cards = null }) {
     const clearSession = () => {
         screenTicketsRef.current = new Map();
         lastReadCaptureRef.current = null;
+        lastSentScreenRef.current = null;
+        lastSentAtRef.current = 0;
+        schemaUnsupportedRef.current = false;
 
         setReadingTime(null);
         setLastError(null);
